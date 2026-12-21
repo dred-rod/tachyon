@@ -309,9 +309,12 @@ impl GraphicsState {
         } else {
             ""
         };
-        format!(
-            "{:?} {} {:?} {:?}{bounds} {inputs:?} {} {} {:?} {} {:?}",
-            self.blend,
+        let mut out = String::with_capacity(4096);
+        self.write_blend(&mut out);
+        use std::fmt::Write as _;
+        let _ = write!(
+            out,
+            " {} {:?} {:?}{bounds} {inputs:?} {} {} {:?} {} {:?}",
             self.sample_mask,
             raster,
             self.depth,
@@ -320,7 +323,36 @@ impl GraphicsState {
             self.targets,
             self.depth_format.0,
             self.samples
-        )
+        );
+        out
+    }
+
+    /// The eight blend targets account for most of a pipeline key's text.
+    /// Keep the last few descriptions on the creating thread (VODKA PR #5066).
+    fn write_blend(&self, out: &mut String) {
+        use std::cell::RefCell;
+        use std::collections::VecDeque;
+        use std::fmt::Write as _;
+
+        const LIMIT: usize = 4;
+        thread_local! {
+            static BLENDS: RefCell<VecDeque<(D3D12_BLEND_DESC, String)>> = const { RefCell::new(VecDeque::new()) };
+        }
+        BLENDS.with_borrow_mut(|blends| {
+            if let Some((_, text)) = blends.iter().find(|(blend, _)| *blend == self.blend) {
+                out.push_str(text);
+                return;
+            }
+            let mut text = if blends.len() == LIMIT {
+                blends.pop_front().unwrap().1
+            } else {
+                String::with_capacity(3072)
+            };
+            text.clear();
+            let _ = write!(text, "{:?}", self.blend);
+            out.push_str(&text);
+            blends.push_back((self.blend, text));
+        });
     }
 
     fn depth1(&self) -> D3D12_DEPTH_STENCIL_DESC1 {

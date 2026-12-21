@@ -1,0 +1,1516 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+use sysinfo::System;
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+use tao::window::WindowBuilder;
+use wry::WebViewBuilder;
+
+mod runtimes;
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+const LOGO_PNG: &[u8] = include_bytes!("../../../../crates/larp-overlay/assets/tachyon.png");
+const INDEX_HTML: &str = include_str!("ui.html");
+const APP_JS: &str = include_str!("app.js");
+
+#[derive(Debug, Clone)]
+enum UserEvent {
+    EvalJs(String),
+    Drag,
+    Minimize,
+    Close,
+}
+
+#[derive(Debug, Serialize)]
+struct SaveBackupInfo {
+    name: String,
+    files: usize,
+    size_mb: f64,
+}
+
+#[derive(Debug, Serialize)]
+struct SavesInfo {
+    data_dir: String,
+    current_files: usize,
+    current_mb: f64,
+    slots_count: usize,
+    latest_slot: String,
+    latest_secs: u64,
+    backups: Vec<SaveBackupInfo>,
+}
+
+#[derive(Debug, Serialize)]
+struct ModEntry {
+    name: String,
+    display_name: String,
+    enabled: bool,
+    is_dir: bool,
+    size_kb: u64,
+}
+
+#[derive(Debug, Serialize)]
+struct InitPayload {
+    version: String,
+    root_dir: String,
+    game_dir: String,
+    game_exe_ok: bool,
+    larp_exe_path: String,
+    larp_exe_ok: bool,
+    data_dir: String,
+    cache_dir: String,
+    mods_dir: String,
+    gpu_name: String,
+    vram_gb: f64,
+    vram_held_mb: u64,
+    ram_gb: f64,
+    cpu_threads: usize,
+    os_name: String,
+    options: HashMap<String, String>,
+    log_tail: String,
+    env_preview: String,
+    saves: SavesInfo,
+    mods: Vec<ModEntry>,
+    runtimes: Vec<runtimes::RuntimeStatus>,
+    shader_files: usize,
+    shader_mb: f64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+enum IpcCmd {
+    Init,
+    Drag,
+    Minimize,
+    Close,
+    SetOption { key: String, value: String },
+    ApplyPreset { profile: String },
+    PickGameDir,
+    PickLocation { kind: String },
+    Play { profile: Option<String> },
+    Stop,
+    OpenPath { target: String },
+    RefreshLogs,
+    BackupSaves,
+    RestoreBackup { name: String },
+    DeleteBackup { name: String },
+    ImportSaves,
+    AddMod,
+    ToggleMod { name: String },
+    RefreshMods,
+    PickExtraModsDir { clear: bool },
+    RefreshRuntimes,
+    InstallRuntime { id: String },
+    PrepareShaders { play_after: bool },
+    ClearShaderCache,
+    CreateShortcut,
+    CheckUpdates,
+    OpenReleaseUrl { url: String },
+}
+
+#[derive(Debug, Serialize)]
+struct UpdateCheckResult {
+    status: &'static str,
+    current: String,
+    latest: Option<String>,
+    url: Option<String>,
+    notes: Option<String>,
+    error: Option<String>,
+}
+
+fn parse_semver(v: &str) -> Option<(u64, u64, u64)> {
+    let clean = v.trim().trim_start_matches(['v', 'V']);
+    let core = clean.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    Some((major, minor, patch))
+}
+
+fn normalize_github_repo(raw: &str) -> Option<String> {
+    let s = raw.trim().trim_end_matches('/');
+    if s.is_empty() {
+        return None;
+    }
+    let rest = s
+        .strip_prefix("https://github.com/")
+        .or_else(|| s.strip_prefix("http://github.com/"))
+        .unwrap_or(s);
+    let mut parts = rest.split('/').filter(|p| !p.is_empty());
+    let owner = parts.next()?;
+    let repo = parts.next()?.trim_end_matches(".git");
+    if owner.is_empty() || repo.is_empty() {
+        return None;
+    }
+    Some(format!("{owner}/{repo}"))
+}
+
+fn check_updates(root: &Path) -> UpdateCheckResult {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let opts = read_options(&root.join("options.ini"));
+    let repo_raw = opts
+        .get("update_repo")
+        .map(String::as_str)
+        .or_else(|| option_env!("TACHYON_UPDATE_REPO"))
+        .unwrap_or("");
+    let Some(repo) = normalize_github_repo(repo_raw) else {
+        return UpdateCheckResult {
+            status: "unconfigured",
+            current,
+            latest: None,
+            url: None,
+            notes: None,
+            error: None,
+        };
+    };
+    let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(6))
+        .build();
+    let resp = agent
+        .get(&api_url)
+        .set("Accept", "application/vnd.github+json")
+        .set("User-Agent", &format!("tachyon-launcher/{current}"))
+        .call();
+    match resp {
+        Ok(r) => {
+            let Ok(body) = r.into_string() else {
+                return UpdateCheckResult {
+                    status: "error",
+                    current,
+                    latest: None,
+                    url: None,
+                    notes: None,
+                    error: Some("Failed to read response".to_string()),
+                };
+            };
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
+                return UpdateCheckResult {
+                    status: "error",
+                    current,
+                    latest: None,
+                    url: None,
+                    notes: None,
+                    error: Some("Invalid JSON response".to_string()),
+                };
+            };
+            let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").trim();
+            let html_url = v.get("html_url").and_then(|x| x.as_str()).map(str::to_string);
+            let notes = v.get("body").and_then(|x| x.as_str()).map(str::to_string);
+            let latest_clean = tag.trim_start_matches(['v', 'V']).to_string();
+            let is_newer = match (parse_semver(&current), parse_semver(tag)) {
+                (Some(c), Some(l)) => l > c,
+                _ => !latest_clean.is_empty() && latest_clean != current,
+            };
+            UpdateCheckResult {
+                status: if is_newer { "available" } else { "up_to_date" },
+                current,
+                latest: if latest_clean.is_empty() { None } else { Some(latest_clean) },
+                url: html_url,
+                notes,
+                error: None,
+            }
+        }
+        Err(ureq::Error::Status(404, _)) => UpdateCheckResult {
+            status: "up_to_date",
+            current,
+            latest: None,
+            url: Some(format!("https://github.com/{repo}/releases")),
+            notes: None,
+            error: None,
+        },
+        Err(e) => UpdateCheckResult {
+            status: "error",
+            current,
+            latest: None,
+            url: None,
+            notes: None,
+            error: Some(e.to_string()),
+        },
+    }
+}
+
+fn spawn_update_check(root: &Path, proxy: &EventLoopProxy<UserEvent>) {
+    let root_u = root.to_path_buf();
+    let proxy_u = proxy.clone();
+    thread::spawn(move || {
+        let res = check_updates(&root_u);
+        if let Ok(json) = serde_json::to_string(&res) {
+            send_js(&proxy_u, format!("window.__onUpdateInfo({json})"));
+        }
+    });
+}
+
+fn find_root_dir() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        if dir.join("bin").join("launch.ps1").is_file() || dir.join("options.ini").is_file() {
+            return dir.to_path_buf();
+        }
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+fn read_options(path: &Path) -> HashMap<String, String> {
+    let mut map = read_options_raw(path);
+    let owned = map.get("owned_addons").cloned().unwrap_or_default().to_ascii_uppercase();
+    if owned.split(',').any(|s| s.trim() == "9PN4LLBR8RCH") {
+        map.insert("ultimate_edition".to_string(), "on".to_string());
+    }
+    if owned.split(',').any(|s| s.trim() == "9PLVSSH8849X") {
+        map.insert("vice_city_pack".to_string(), "on".to_string());
+    }
+    map
+}
+
+fn read_options_raw(path: &Path) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    let Ok(text) = fs::read_to_string(path) else {
+        return map;
+    };
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with(';') || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once('=') {
+            map.insert(k.trim().to_string(), v.trim().to_string());
+        }
+    }
+    map
+}
+
+fn write_option(path: &Path, key: &str, value: &str) -> std::io::Result<()> {
+    let content = fs::read_to_string(path).unwrap_or_default();
+    let mut lines: Vec<String> = content.lines().map(|l| l.to_string()).collect();
+    let mut found = false;
+    let mut commented_idx: Option<usize> = None;
+
+    for (idx, line) in lines.iter_mut().enumerate() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix(';').or_else(|| trimmed.strip_prefix('#')) {
+            if let Some((k, _)) = rest.trim().split_once('=') {
+                if k.trim() == key && commented_idx.is_none() {
+                    commented_idx = Some(idx);
+                }
+            }
+            continue;
+        }
+        if let Some((k, _)) = trimmed.split_once('=') {
+            if k.trim() == key {
+                *line = format!("{key} = {value}");
+                found = true;
+                break;
+            }
+        }
+    }
+
+    if !found {
+        if let Some(idx) = commented_idx {
+            lines[idx] = format!("{key} = {value}");
+        } else {
+            lines.push(format!("{key} = {value}"));
+        }
+    }
+
+    let mut out = lines.join("\r\n");
+    if !out.ends_with("\r\n") {
+        out.push_str("\r\n");
+    }
+    fs::write(path, out)
+}
+
+fn read_game_dir(root: &Path) -> (String, bool) {
+    let path = root.join("game-dir.txt");
+    let dir = fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let ok = !dir.is_empty() && Path::new(&dir).join("game_scarlett_master.exe").is_file();
+    (dir, ok)
+}
+
+fn dir_stats(path: &Path) -> (usize, u64) {
+    let Ok(entries) = fs::read_dir(path) else {
+        return (0, 0);
+    };
+    let mut files = 0usize;
+    let mut bytes = 0u64;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            let (f, b) = dir_stats(&p);
+            files += f;
+            bytes += b;
+        } else if let Ok(meta) = entry.metadata() {
+            files += 1;
+            bytes += meta.len();
+        }
+    }
+    (files, bytes)
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let p = entry.path();
+        let target = dst.join(entry.file_name());
+        if p.is_dir() {
+            copy_dir_recursive(&p, &target)?;
+        } else {
+            fs::copy(&p, &target)?;
+        }
+    }
+    Ok(())
+}
+
+fn scan_save_slots(dir: &Path, slots: &mut usize, latest_secs: &mut u64, latest_slot: &mut String) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if p.is_dir() {
+            if name.to_uppercase().starts_with("SARC") {
+                *slots += 1;
+                if let Ok(meta) = entry.metadata().and_then(|m| m.modified()) {
+                    let secs = meta.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+                    if secs >= *latest_secs {
+                        *latest_secs = secs;
+                        *latest_slot = name;
+                    }
+                }
+            } else {
+                scan_save_slots(&p, slots, latest_secs, latest_slot);
+            }
+        }
+    }
+}
+
+fn resolve_larp_exe(root: &Path, opts: &HashMap<String, String>) -> PathBuf {
+    opts.get("larp_exe_path")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let tachyon = root.join("bin").join("tachyon.exe");
+            if tachyon.is_file() {
+                tachyon
+            } else {
+                root.join("bin").join("larp.exe")
+            }
+        })
+}
+
+fn find_profile_dir(data_dir: &Path) -> Option<PathBuf> {
+    let entries = fs::read_dir(data_dir).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() && (p.join("settings.ini").is_file() || p.join("menu_style.ini").is_file()) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn resolve_data_dir(root: &Path, opts: &HashMap<String, String>) -> PathBuf {
+    opts.get("data_dir")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("data"))
+}
+
+fn resolve_cache_dir(root: &Path, opts: &HashMap<String, String>) -> PathBuf {
+    opts.get("cache_dir")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("cache"))
+}
+
+fn list_saves(root: &Path) -> SavesInfo {
+    let opts = read_options(&root.join("options.ini"));
+    let data_dir = resolve_data_dir(root, &opts);
+    let (current_files, current_bytes) = dir_stats(&data_dir);
+    let mut slots_count = 0usize;
+    let mut latest_secs = 0u64;
+    let mut latest_slot = String::new();
+    scan_save_slots(&data_dir, &mut slots_count, &mut latest_secs, &mut latest_slot);
+    let backup_root = root.join("saves-backup");
+    let mut backups = Vec::new();
+    if let Ok(entries) = fs::read_dir(&backup_root) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                let (files, bytes) = dir_stats(&p);
+                backups.push(SaveBackupInfo {
+                    name: entry.file_name().to_string_lossy().to_string(),
+                    files,
+                    size_mb: bytes as f64 / (1024.0 * 1024.0),
+                });
+            }
+        }
+    }
+    backups.sort_by(|a, b| b.name.cmp(&a.name));
+    SavesInfo {
+        data_dir: data_dir.display().to_string(),
+        current_files,
+        current_mb: current_bytes as f64 / (1024.0 * 1024.0),
+        slots_count,
+        latest_slot,
+        latest_secs,
+        backups,
+    }
+}
+
+fn list_mods(root: &Path) -> Vec<ModEntry> {
+    let mods_dir = root.join("mods");
+    let Ok(entries) = fs::read_dir(&mods_dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let p = entry.path();
+        let is_dir = p.is_dir();
+        let enabled = !name.ends_with(".disabled");
+        let display_name = name.strip_suffix(".disabled").unwrap_or(&name).to_string();
+        let bytes = if is_dir {
+            dir_stats(&p).1
+        } else {
+            entry.metadata().map_or(0, |m| m.len())
+        };
+        out.push(ModEntry {
+            name,
+            display_name,
+            enabled,
+            is_dir,
+            size_kb: (bytes + 1023) / 1024,
+        });
+    }
+    out.sort_by(|a, b| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()));
+    out
+}
+
+fn read_log_tail(root: &Path) -> String {
+    let log_path = root.join("logs").join("play.log");
+    let Ok(text) = fs::read_to_string(log_path) else {
+        return "Лог logs\\play.log пока пуст или не создан.".to_string();
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.len().saturating_sub(300);
+    lines[start..].join("\n")
+}
+
+fn read_env_preview(root: &Path) -> String {
+    let env_path = root.join("env.ini");
+    fs::read_to_string(env_path).unwrap_or_else(|_| "; env.ini не найден".to_string())
+}
+
+#[cfg(windows)]
+fn detect_gpu() -> (String, f64, u64) {
+    use windows::Win32::Graphics::Dxgi::{
+        CreateDXGIFactory1, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO,
+        IDXGIAdapter3, IDXGIFactory1,
+    };
+    use windows::core::Interface;
+    unsafe {
+        if let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() {
+            let mut best: Option<(String, u64, u64)> = None;
+            let mut i = 0;
+            while let Ok(adapter) = factory.EnumAdapters1(i) {
+                i += 1;
+                if let Ok(desc) = adapter.GetDesc1() {
+                    if desc.VendorId == 0x1414 {
+                        continue; // Skip Microsoft Basic Render Driver
+                    }
+                    let vram = desc.DedicatedVideoMemory as u64;
+                    let mut held_mb = 0u64;
+                    if let Ok(a3) = adapter.cast::<IDXGIAdapter3>() {
+                        let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+                        if a3
+                            .QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info)
+                            .is_ok()
+                        {
+                            held_mb = vram.saturating_sub(info.Budget) / (1024 * 1024);
+                        }
+                    }
+                    let name_len = desc
+                        .Description
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(desc.Description.len());
+                    let name = String::from_utf16_lossy(&desc.Description[..name_len])
+                        .trim()
+                        .to_string();
+                    if best.as_ref().is_none_or(|(_, bv, _)| vram > *bv) {
+                        best = Some((name, vram, held_mb));
+                    }
+                }
+            }
+            if let Some((name, vram, held_mb)) = best {
+                return (name, vram as f64 / (1024.0 * 1024.0 * 1024.0), held_mb);
+            }
+        }
+    }
+    ("Unknown GPU".to_string(), 0.0, 0)
+}
+
+#[cfg(not(windows))]
+fn detect_gpu() -> (String, f64, u64) {
+    ("GPU".to_string(), 0.0, 0)
+}
+
+fn build_init_payload(root: &Path) -> InitPayload {
+    let mut sys = System::new();
+    sys.refresh_memory();
+    sys.refresh_cpu_all();
+    let cpu_threads = sys.cpus().len();
+    let os_name = System::long_os_version().unwrap_or_else(|| "Windows".to_string());
+    let ram_gb = sys.total_memory() as f64 / (1024.0 * 1024.0 * 1024.0);
+    let (gpu_name, vram_gb, vram_held_mb) = detect_gpu();
+    let (game_dir, game_exe_ok) = read_game_dir(root);
+    let mut options = read_options(&root.join("options.ini"));
+    let larp_exe = resolve_larp_exe(root, &options);
+    let larp_exe_ok = larp_exe.is_file();
+    let data_dir = resolve_data_dir(root, &options);
+    let profile_dir = find_profile_dir(&data_dir);
+    let settings_path = profile_dir
+        .as_ref()
+        .map(|p| p.join("settings.ini"))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| data_dir.join("settings.ini"));
+    let game_settings = read_options_raw(&settings_path);
+    for k in [
+        "texture_detail",
+        "crowd_density",
+        "traffic_density",
+        "population_hotkey",
+        "upscaler_mode",
+        "upscaler_sharpening",
+        "frame_generator",
+        "frame_generation",
+        "first_person",
+        "reflex",
+        "frame_warp",
+        "aniso_16",
+        "depth_of_field",
+        "vignette",
+        "aim_vignette",
+        "rt_ultra",
+    ] {
+        if let Some(v) = game_settings.get(k) {
+            if v != "default" {
+                options.insert(k.to_string(), v.clone());
+            }
+        }
+    }
+    if let Some(up) = game_settings.get("upscaler") {
+        if up.eq_ignore_ascii_case("dlss-rr") {
+            options.insert("upscaler".to_string(), "dlss".to_string());
+            options.insert("ray_reconstruction".to_string(), "on".to_string());
+        } else if up != "default" {
+            options.insert("upscaler".to_string(), up.clone());
+            options.insert("ray_reconstruction".to_string(), "off".to_string());
+        }
+    }
+    if let Some(pdir) = &profile_dir {
+        let style_settings = read_options_raw(&pdir.join("menu_style.ini"));
+        for k in [
+            "display_mode",
+            "menu_opacity",
+            "menu_scale",
+            "panel_opacity",
+            "panel_scale",
+            "panel_offset_x",
+            "panel_offset_y",
+        ] {
+            if let Some(v) = style_settings.get(k) {
+                options.insert(k.to_string(), v.clone());
+            }
+        }
+        if let Some(ov) = style_settings.get("perf_overlay") {
+            let mapped = if ov == "mini" { "small" } else { ov.as_str() };
+            options.insert("perf_overlay".to_string(), mapped.to_string());
+        }
+    }
+    let cache_dir = resolve_cache_dir(root, &options);
+    let log_tail = read_log_tail(root);
+    let env_preview = read_env_preview(root);
+    let saves = list_saves(root);
+    let mods = list_mods(root);
+    let runtimes = runtimes::check_all(root);
+    let (shader_files, shader_bytes) = dir_stats(&cache_dir.join("shaders"));
+    InitPayload {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        root_dir: root.display().to_string(),
+        game_dir,
+        game_exe_ok,
+        larp_exe_path: larp_exe.display().to_string(),
+        larp_exe_ok,
+        data_dir: data_dir.display().to_string(),
+        cache_dir: cache_dir.display().to_string(),
+        mods_dir: root.join("mods").display().to_string(),
+        gpu_name,
+        vram_gb,
+        vram_held_mb,
+        ram_gb,
+        cpu_threads,
+        os_name,
+        options,
+        log_tail,
+        env_preview,
+        saves,
+        mods,
+        runtimes,
+        shader_files,
+        shader_mb: shader_bytes as f64 / (1024.0 * 1024.0),
+    }
+}
+
+fn send_js(proxy: &EventLoopProxy<UserEvent>, script: String) {
+    let _ = proxy.send_event(UserEvent::EvalJs(script));
+}
+
+#[cfg(windows)]
+fn style_window(window: &tao::window::Window) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::{
+        DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+        DwmSetWindowAttribute,
+    };
+    let hwnd = HWND(window.hwnd() as *mut _);
+    let dark: i32 = 1;
+    let round: i32 = DWMWCP_ROUND.0;
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &dark as *const _ as *const _,
+            std::mem::size_of::<i32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &round as *const _ as *const _,
+            std::mem::size_of::<i32>() as u32,
+        );
+    }
+}
+
+fn normalize_launch_profile(p: Option<&str>) -> Option<&'static str> {
+    match p.map(str::trim).unwrap_or("") {
+        "High End PC" => Some("High End PC"),
+        "PS5 Pro" => Some("PS5 Pro"),
+        "XSX" | "Series X (XSX)" => Some("XSX"),
+        "Series S" | "Series S (XSS)" => Some("Series S"),
+        "Low-End (6 GB)" | "Low-End PC" => Some("Low-End (6 GB)"),
+        _ => None,
+    }
+}
+
+fn apply_overlay_env(root: &Path, cmd: &mut Command) {
+    let opts = read_options(&root.join("options.ini"));
+    for (k, env_name) in [
+        ("perf_overlay", "LARP_PERF_OVERLAY"),
+        ("panel_scale", "LARP_PANEL_SCALE"),
+        ("menu_scale", "LARP_MENU_SCALE"),
+        ("menu_opacity", "LARP_MENU_OPACITY"),
+        ("panel_opacity", "LARP_PANEL_OPACITY"),
+        ("panel_offset_x", "LARP_PANEL_OFFSET_X"),
+        ("panel_offset_y", "LARP_PANEL_OFFSET_Y"),
+        ("frame_warp_reach", "LARP_FRAME_WARP_MAX_DEG"),
+    ] {
+        if let Some(v) = opts.get(k).filter(|s| !s.is_empty()) {
+            cmd.env(env_name, v);
+        }
+    }
+    if let Some(rr) = opts.get("ray_reconstruction").filter(|s| !s.is_empty()) {
+        cmd.env("LARP_RR", if rr == "on" { "1" } else { "0" });
+    }
+    if let Some(fg) = opts.get("frame_warp_with_fg").filter(|s| !s.is_empty()) {
+        cmd.env("LARP_FRAME_WARP_WITH_FG", if fg == "on" { "1" } else { "0" });
+    }
+    if opts.get("native_mods").map(|s| s.as_str()) == Some("off") {
+        cmd.env("LARP_NO_MODS", "1");
+    }
+    if let Some(dir) = opts.get("extra_mods_dir").filter(|s| !s.is_empty()) {
+        cmd.env("LARP_MODS_DIR", dir);
+    }
+    if let Some(dir) = opts.get("cache_dir").filter(|s| !s.is_empty()) {
+        cmd.env("LARP_CACHE_DIR", dir);
+    }
+    if let Some(dir) = opts.get("data_dir").filter(|s| !s.is_empty()) {
+        cmd.env("LARP_DATA_DIR", dir);
+    }
+    if let Some(p) = opts.get("bindings_path").filter(|s| !s.is_empty()) {
+        cmd.env("LARP_BINDINGS", p);
+    }
+}
+
+fn apply_preset(root: &Path, profile: &str) {
+    let opts_path = root.join("options.ini");
+    let current_opts = read_options(&opts_path);
+    let data_dir = resolve_data_dir(root, &current_opts);
+    let game_settings_path = find_profile_dir(&data_dir)
+        .unwrap_or_else(|| data_dir.clone())
+        .join("settings.ini");
+
+    let canonical = normalize_launch_profile(Some(profile)).unwrap_or(profile);
+    let preset_file = root
+        .join("bin")
+        .join("presets")
+        .join("launcher")
+        .join(format!("{canonical}.ini"));
+
+    if let Ok(raw) = fs::read_to_string(&preset_file) {
+        let mirror_to_options = [
+            "resolution",
+            "frame_rate",
+            "upscaler",
+            "upscaler_mode",
+            "upscaler_sharpening",
+            "frame_generation",
+            "frame_generator",
+            "reflex",
+        ];
+        for line in raw.lines() {
+            let trimmed = line.split(';').next().unwrap_or("").trim();
+            let Some((k, v)) = trimmed.split_once('=') else {
+                continue;
+            };
+            let k = k.trim();
+            let v = v.trim();
+            if k == "launcher.*" || k == "game.*" || k.starts_with("bindings.") {
+                continue;
+            }
+            if k == "launcher._console" {
+                let _ = write_option(&opts_path, "_console", v);
+            } else if let Some(lk) = k.strip_prefix("launcher.") {
+                let val = if lk == "resolution" && v == "monitor" {
+                    "default"
+                } else {
+                    v
+                };
+                let _ = write_option(&opts_path, lk, val);
+            } else {
+                let _ = write_option(&game_settings_path, k, v);
+                if k == "upscaler" {
+                    if v.eq_ignore_ascii_case("dlss-rr") {
+                        let _ = write_option(&opts_path, "upscaler", "dlss");
+                        let _ = write_option(&opts_path, "ray_reconstruction", "on");
+                    } else {
+                        let _ = write_option(&opts_path, "upscaler", v);
+                        let _ = write_option(&opts_path, "ray_reconstruction", "off");
+                    }
+                } else if mirror_to_options.contains(&k) {
+                    let val = if k == "frame_rate" && v == "unlimited" {
+                        "menu"
+                    } else {
+                        v
+                    };
+                    let _ = write_option(&opts_path, k, val);
+                }
+            }
+        }
+    }
+    let _ = write_option(&opts_path, "launcher_preset", canonical);
+}
+
+fn main() -> anyhow::Result<()> {
+    let root = find_root_dir();
+    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    let proxy = event_loop.create_proxy();
+
+    let window_icon = tao::window::Icon::from_rgba(
+        include_bytes!("../assets/tachyon-icon-64.rgba").to_vec(),
+        64,
+        64,
+    )
+    .ok();
+
+    let window = WindowBuilder::new()
+        .with_title("Tachyon Launcher")
+        .with_window_icon(window_icon)
+        .with_decorations(false)
+        .with_inner_size(tao::dpi::LogicalSize::new(1120.0, 680.0))
+        .with_min_inner_size(tao::dpi::LogicalSize::new(960.0, 600.0))
+        .build(&event_loop)?;
+
+    #[cfg(windows)]
+    style_window(&window);
+
+    let launching = Arc::new(Mutex::new(false));
+    let active_pid: Arc<Mutex<Option<u32>>> = Arc::new(Mutex::new(None));
+    let root_ipc = root.clone();
+    let proxy_ipc = proxy.clone();
+    let launching_ipc = launching.clone();
+    let pid_ipc = active_pid.clone();
+
+    let webview = WebViewBuilder::new()
+        .with_custom_protocol("app".into(), |_id, request| {
+            let path = request.uri().path();
+            let (mime, body): (&str, Vec<u8>) = if path == "/tachyon.png" {
+                ("image/png", LOGO_PNG.to_vec())
+            } else if path == "/app.js" {
+                ("application/javascript; charset=utf-8", APP_JS.as_bytes().to_vec())
+            } else {
+                ("text/html; charset=utf-8", INDEX_HTML.as_bytes().to_vec())
+            };
+            wry::http::Response::builder()
+                .header(wry::http::header::CONTENT_TYPE, mime)
+                .body(std::borrow::Cow::Owned(body))
+                .unwrap()
+        })
+        .with_url("http://app.localhost/")
+        .with_background_color((7, 10, 18, 255))
+        .with_ipc_handler(move |req| {
+            let Ok(cmd) = serde_json::from_str::<IpcCmd>(req.body()) else {
+                return;
+            };
+            match cmd {
+                IpcCmd::Init => {
+                    let payload = build_init_payload(&root_ipc);
+                    if let Ok(json) = serde_json::to_string(&payload) {
+                        send_js(&proxy_ipc, format!("window.__onInit({json})"));
+                    }
+                    spawn_update_check(&root_ipc, &proxy_ipc);
+                }
+                IpcCmd::Drag => {
+                    let _ = proxy_ipc.send_event(UserEvent::Drag);
+                }
+                IpcCmd::Minimize => {
+                    let _ = proxy_ipc.send_event(UserEvent::Minimize);
+                }
+                IpcCmd::Close => {
+                    let _ = proxy_ipc.send_event(UserEvent::Close);
+                }
+                IpcCmd::SetOption { key, value } => {
+                    let opts_path = root_ipc.join("options.ini");
+                    if key == "ultimate_edition" || key == "vice_city_pack" {
+                        let _ = write_option(&opts_path, &key, &value);
+                        let cur = read_options(&opts_path);
+                        let mut ids: Vec<&str> = Vec::new();
+                        if cur.get("ultimate_edition").is_some_and(|v| v == "on") {
+                            ids.push("9PN4LLBR8RCH");
+                        }
+                        if cur.get("vice_city_pack").is_some_and(|v| v == "on") {
+                            ids.push("9PLVSSH8849X");
+                        }
+                        let owned_val = if ids.is_empty() { "none".to_string() } else { ids.join(",") };
+                        let _ = write_option(&opts_path, "owned_addons", &owned_val);
+                    } else {
+                        let _ = write_option(&opts_path, &key, &value);
+                        let cur = read_options(&opts_path);
+                        let data_dir = resolve_data_dir(&root_ipc, &cur);
+                        if let Some(pdir) = find_profile_dir(&data_dir) {
+                            if matches!(
+                                key.as_str(),
+                                "texture_detail"
+                                    | "crowd_density"
+                                    | "traffic_density"
+                                    | "population_hotkey"
+                                    | "upscaler_mode"
+                                    | "upscaler_sharpening"
+                                    | "frame_generator"
+                                    | "frame_generation"
+                                    | "first_person"
+                                    | "reflex"
+                                    | "frame_warp"
+                                    | "aniso_16"
+                                    | "depth_of_field"
+                                    | "vignette"
+                                    | "aim_vignette"
+                                    | "rt_ultra"
+                            ) {
+                                let _ = write_option(&pdir.join("settings.ini"), &key, &value);
+                            } else if key == "upscaler" || key == "ray_reconstruction" {
+                                let up = cur.get("upscaler").map(String::as_str).unwrap_or("default");
+                                let rr = cur.get("ray_reconstruction").map(String::as_str).unwrap_or("off");
+                                let combined = if up == "dlss" && rr == "on" { "dlss-rr" } else { up };
+                                let _ = write_option(&pdir.join("settings.ini"), "upscaler", combined);
+                            } else if matches!(
+                                key.as_str(),
+                                "display_mode"
+                                    | "menu_opacity"
+                                    | "menu_scale"
+                                    | "panel_opacity"
+                                    | "panel_scale"
+                                    | "panel_offset_x"
+                                    | "panel_offset_y"
+                            ) {
+                                let _ = write_option(&pdir.join("menu_style.ini"), &key, &value);
+                            } else if key == "perf_overlay" {
+                                let mapped = if value == "small" { "mini" } else { value.as_str() };
+                                let _ = write_option(&pdir.join("menu_style.ini"), "perf_overlay", mapped);
+                            }
+                        }
+                    }
+                    send_js(
+                        &proxy_ipc,
+                        format!(
+                            "window.__onSaved({})",
+                            serde_json::to_string(&key).unwrap_or_default()
+                        ),
+                    );
+                }
+                IpcCmd::ApplyPreset { profile } => {
+                    apply_preset(&root_ipc, &profile);
+                    let payload = build_init_payload(&root_ipc);
+                    if let Ok(json) = serde_json::to_string(&payload) {
+                        send_js(&proxy_ipc, format!("window.__onInit({json})"));
+                    }
+                }
+                IpcCmd::PickGameDir => {
+                    let root_pick = root_ipc.clone();
+                    let proxy_pick = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        if let Some(folder) = rfd::FileDialog::new()
+                            .set_title("Выберите папку с игрой (game_scarlett_master.exe)")
+                            .pick_folder()
+                        {
+                            let _ = fs::write(
+                                root_pick.join("game-dir.txt"),
+                                folder.display().to_string(),
+                            );
+                            let (dir, ok) = read_game_dir(&root_pick);
+                            if let Ok(json) = serde_json::to_string(&serde_json::json!({
+                                "game_dir": dir,
+                                "game_exe_ok": ok
+                            })) {
+                                send_js(&proxy_pick, format!("window.__onGameDir({json})"));
+                            }
+                        }
+                    });
+                }
+                IpcCmd::PickLocation { kind } => {
+                    let root_pick = root_ipc.clone();
+                    let proxy_pick = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        let picked = match kind.as_str() {
+                            "larp" => rfd::FileDialog::new()
+                                .set_title("Выберите ядро Tachyon (tachyon.exe)")
+                                .add_filter("Executable", &["exe"])
+                                .pick_file(),
+                            "data" => rfd::FileDialog::new()
+                                .set_title("Выберите папку сохранений и данных")
+                                .pick_folder(),
+                            "cache" => rfd::FileDialog::new()
+                                .set_title("Выберите папку кэша шейдеров")
+                                .pick_folder(),
+                            "bindings" => rfd::FileDialog::new()
+                                .set_title("Выберите файл bindings.ini")
+                                .add_filter("INI", &["ini"])
+                                .pick_file(),
+                            _ => None,
+                        };
+                        if let Some(path) = picked {
+                            let key = match kind.as_str() {
+                                "larp" => "larp_exe_path",
+                                "data" => "data_dir",
+                                "cache" => "cache_dir",
+                                "bindings" => "bindings_path",
+                                _ => return,
+                            };
+                            let _ = write_option(
+                                &root_pick.join("options.ini"),
+                                key,
+                                &path.display().to_string(),
+                            );
+                            let payload = build_init_payload(&root_pick);
+                            if let Ok(json) = serde_json::to_string(&payload) {
+                                send_js(&proxy_pick, format!("window.__onInit({json})"));
+                            }
+                        }
+                    });
+                }
+                IpcCmd::OpenPath { target } => {
+                    let opts = read_options(&root_ipc.join("options.ini"));
+                    let path = match target.as_str() {
+                        "options" => root_ipc.join("options.ini"),
+                        "env" => root_ipc.join("env.ini"),
+                        "bindings" => root_ipc.join("bindings.ini"),
+                        "log" => root_ipc.join("logs").join("play.log"),
+                        "logs" => root_ipc.join("logs"),
+                        "data" => resolve_data_dir(&root_ipc, &opts),
+                        "cache" => resolve_cache_dir(&root_ipc, &opts),
+                        "mods" => root_ipc.join("mods"),
+                        "game" => PathBuf::from(read_game_dir(&root_ipc).0),
+                        "root" => root_ipc.clone(),
+                        _ => root_ipc.clone(),
+                    };
+                    let _ = fs::create_dir_all(if path.extension().is_some() {
+                        path.parent().unwrap_or(&root_ipc)
+                    } else {
+                        &path
+                    });
+                    #[cfg(windows)]
+                    {
+                        let _ = Command::new("cmd")
+                            .args(["/C", "start", "", &path.display().to_string()])
+                            .creation_flags(0x0800_0000)
+                            .spawn();
+                    }
+                }
+                IpcCmd::RefreshLogs => {
+                    let logs = read_log_tail(&root_ipc);
+                    if let Ok(json) = serde_json::to_string(&logs) {
+                        send_js(&proxy_ipc, format!("window.__onLogs({json})"));
+                    }
+                }
+                IpcCmd::BackupSaves => {
+                    let secs = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_secs());
+                    let dst = root_ipc.join("saves-backup").join(format!("backup-{secs}"));
+                    let src = root_ipc.join("data");
+                    if src.is_dir() {
+                        let _ = copy_dir_recursive(&src, &dst);
+                    }
+                    let saves = list_saves(&root_ipc);
+                    if let Ok(json) = serde_json::to_string(&saves) {
+                        send_js(&proxy_ipc, format!("window.__onSaves({json})"));
+                    }
+                }
+                IpcCmd::RestoreBackup { name } => {
+                    let src = root_ipc.join("saves-backup").join(&name);
+                    let dst = root_ipc.join("data");
+                    if src.is_dir() {
+                        let _ = copy_dir_recursive(&src, &dst);
+                    }
+                    let saves = list_saves(&root_ipc);
+                    if let Ok(json) = serde_json::to_string(&saves) {
+                        send_js(&proxy_ipc, format!("window.__onSaves({json})"));
+                    }
+                }
+                IpcCmd::DeleteBackup { name } => {
+                    let target = root_ipc.join("saves-backup").join(&name);
+                    if target.is_dir() {
+                        let _ = fs::remove_dir_all(&target);
+                    }
+                    let saves = list_saves(&root_ipc);
+                    if let Ok(json) = serde_json::to_string(&saves) {
+                        send_js(&proxy_ipc, format!("window.__onSaves({json})"));
+                    }
+                }
+                IpcCmd::CreateShortcut => {
+                    #[cfg(windows)]
+                    {
+                        let tachyon_exe = root_ipc.join("TachyonLauncher.exe");
+                        let exe = if tachyon_exe.is_file() {
+                            tachyon_exe
+                        } else {
+                            root_ipc.join("larp-launcher.exe")
+                        }
+                        .display()
+                        .to_string();
+                        let wd = root_ipc.display().to_string();
+                        let ps = format!(
+                            "$s=(New-Object -COM WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\\Tachyon Launcher.lnk');$s.TargetPath='{}';$s.WorkingDirectory='{}';$s.Save()",
+                            exe.replace('\'', "''"),
+                            wd.replace('\'', "''")
+                        );
+                        let _ = Command::new("powershell.exe")
+                            .args(["-NoProfile", "-Command", &ps])
+                            .creation_flags(0x0800_0000)
+                            .spawn();
+                    }
+                    send_js(&proxy_ipc, "window.__onSaved('Ярлык на рабочем столе')".to_string());
+                }
+                IpcCmd::ImportSaves => {
+                    let root_imp = root_ipc.clone();
+                    let proxy_imp = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        if let Some(folder) = rfd::FileDialog::new()
+                            .set_title("Выберите папку с сохранениями (data)")
+                            .pick_folder()
+                        {
+                            let dst = root_imp.join("data");
+                            let _ = copy_dir_recursive(&folder, &dst);
+                            let saves = list_saves(&root_imp);
+                            if let Ok(json) = serde_json::to_string(&saves) {
+                                send_js(&proxy_imp, format!("window.__onSaves({json})"));
+                            }
+                        }
+                    });
+                }
+                IpcCmd::AddMod => {
+                    let root_mod = root_ipc.clone();
+                    let proxy_mod = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        if let Some(files) = rfd::FileDialog::new()
+                            .set_title("Выберите файл мода")
+                            .pick_files()
+                        {
+                            let mods_dir = root_mod.join("mods");
+                            let _ = fs::create_dir_all(&mods_dir);
+                            for src in files {
+                                if let Some(name) = src.file_name() {
+                                    let _ = fs::copy(&src, mods_dir.join(name));
+                                }
+                            }
+                            let mods = list_mods(&root_mod);
+                            if let Ok(json) = serde_json::to_string(&mods) {
+                                send_js(&proxy_mod, format!("window.__onMods({json})"));
+                            }
+                        }
+                    });
+                }
+                IpcCmd::ToggleMod { name } => {
+                    let mods_dir = root_ipc.join("mods");
+                    let cur = mods_dir.join(&name);
+                    let next_name = if let Some(base) = name.strip_suffix(".disabled") {
+                        base.to_string()
+                    } else {
+                        format!("{name}.disabled")
+                    };
+                    let _ = fs::rename(&cur, mods_dir.join(next_name));
+                    let mods = list_mods(&root_ipc);
+                    if let Ok(json) = serde_json::to_string(&mods) {
+                        send_js(&proxy_ipc, format!("window.__onMods({json})"));
+                    }
+                }
+                IpcCmd::RefreshMods => {
+                    let mods = list_mods(&root_ipc);
+                    if let Ok(json) = serde_json::to_string(&mods) {
+                        send_js(&proxy_ipc, format!("window.__onMods({json})"));
+                    }
+                }
+                IpcCmd::PickExtraModsDir { clear } => {
+                    if clear {
+                        let _ = write_option(&root_ipc.join("options.ini"), "extra_mods_dir", "");
+                        send_js(&proxy_ipc, "window.__onExtraModsDir('')".to_string());
+                    } else {
+                        let root_em = root_ipc.clone();
+                        let proxy_em = proxy_ipc.clone();
+                        thread::spawn(move || {
+                            if let Some(folder) = rfd::FileDialog::new()
+                                .set_title("Выберите дополнительную папку модов")
+                                .pick_folder()
+                            {
+                                let val = folder.display().to_string();
+                                let _ = write_option(&root_em.join("options.ini"), "extra_mods_dir", &val);
+                                if let Ok(json) = serde_json::to_string(&val) {
+                                    send_js(&proxy_em, format!("window.__onExtraModsDir({json})"));
+                                }
+                            }
+                        });
+                    }
+                }
+                IpcCmd::RefreshRuntimes => {
+                    let root_rt = root_ipc.clone();
+                    let proxy_rt = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        let list = runtimes::check_all(&root_rt);
+                        if let Ok(json) = serde_json::to_string(&list) {
+                            send_js(&proxy_rt, format!("window.__onRuntimes({json})"));
+                        }
+                    });
+                }
+                IpcCmd::InstallRuntime { id } => {
+                    let root_rt = root_ipc.clone();
+                    let proxy_rt = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        let emit = |pkg_id: &str, done: u64, total: u64, msg: &str| {
+                            if let (Ok(js_id), Ok(js_msg)) = (serde_json::to_string(pkg_id), serde_json::to_string(msg)) {
+                                send_js(&proxy_rt, format!("window.__onRuntimeProgress({js_id}, {done}, {total}, {js_msg})"));
+                            }
+                        };
+                        let res = if id == "all" {
+                            runtimes::install_missing(&root_rt, emit)
+                        } else {
+                            runtimes::install_one(&root_rt, &id, emit)
+                        };
+                        if let Err(e) = res {
+                            if let Ok(js) = serde_json::to_string(&format!("{e:#}")) {
+                                send_js(&proxy_rt, format!("window.__onRuntimeError({js})"));
+                            }
+                        }
+                        let list = runtimes::check_all(&root_rt);
+                        if let Ok(json) = serde_json::to_string(&list) {
+                            send_js(&proxy_rt, format!("window.__onRuntimes({json})"));
+                        }
+                    });
+                }
+                IpcCmd::ClearShaderCache => {
+                    let cache_dir = resolve_cache_dir(&root_ipc, &read_options(&root_ipc.join("options.ini")));
+                    let _ = fs::remove_dir_all(cache_dir.join("shaders"));
+                    let _ = fs::remove_dir_all(cache_dir.join("dxcache"));
+                    send_js(&proxy_ipc, "window.__onLaunchState('idle', 'Кэш шейдеров очищен')".to_string());
+                }
+                IpcCmd::CheckUpdates => {
+                    spawn_update_check(&root_ipc, &proxy_ipc);
+                }
+                IpcCmd::OpenReleaseUrl { url } => {
+                    if url.starts_with("https://") {
+                        #[cfg(windows)]
+                        {
+                            let _ = Command::new("cmd")
+                                .args(["/C", "start", "", &url])
+                                .creation_flags(0x0800_0000)
+                                .spawn();
+                        }
+                    }
+                }
+                IpcCmd::PrepareShaders { play_after } => {
+                    let mut guard = launching_ipc.lock().unwrap();
+                    if *guard {
+                        return;
+                    }
+                    *guard = true;
+                    drop(guard);
+
+                    let root_sh = root_ipc.clone();
+                    let proxy_sh = proxy_ipc.clone();
+                    let launching_done = launching_ipc.clone();
+                    let preset = read_options(&root_sh.join("options.ini"))
+                        .get("launcher_preset")
+                        .cloned();
+
+                    send_js(
+                        &proxy_sh,
+                        "window.__onLaunchState('running', 'Подготовка шейдеров...')".to_string(),
+                    );
+
+                    thread::spawn(move || {
+                        let progress = std::env::temp_dir().join("tachyon-precompile-progress.txt");
+                        let _ = fs::remove_file(&progress);
+                        let larp_exe = resolve_larp_exe(&root_sh, &read_options(&root_sh.join("options.ini")));
+                        let cache_dir = resolve_cache_dir(&root_sh, &read_options(&root_sh.join("options.ini")));
+                        let mut cmd = Command::new(&larp_exe);
+                        cmd.current_dir(&root_sh)
+                            .arg("precompile")
+                            .arg("--cache-dir")
+                            .arg(&cache_dir)
+                            .env("LARP_PRECOMPILE_PROGRESS", &progress)
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null());
+                        #[cfg(windows)]
+                        cmd.creation_flags(0x0800_0000);
+
+                        let ok = match cmd.spawn() {
+                            Ok(mut child) => {
+                                loop {
+                                    if let Ok(raw) = fs::read_to_string(&progress) {
+                                        let cols: Vec<&str> = raw.trim().split('\t').collect();
+                                        let done: u64 = cols.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                        let total: u64 = cols.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                        let cached: u64 = cols.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                        let pipes: u64 = cols.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                        send_js(
+                                            &proxy_sh,
+                                            format!(
+                                                "window.__onPrepStats({{\"stage\":\"shaders\",\"done\":{done},\"total\":{total},\"cached\":{cached},\"pipelines\":{pipes}}})"
+                                            ),
+                                        );
+                                    }
+                                    if let Ok(Some(st)) = child.try_wait() {
+                                        if !st.success() {
+                                            if let Ok(js) = serde_json::to_string(&format!("Precompile завершился с кодом {:?}", st.code())) {
+                                                send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
+                                            }
+                                            break false;
+                                        }
+                                        break true;
+                                    }
+                                    thread::sleep(Duration::from_millis(250));
+                                }
+                            }
+                            Err(e) => {
+                                if let Ok(js) = serde_json::to_string(&format!("Ошибка precompile: {e}")) {
+                                    send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
+                                }
+                                false
+                            }
+                        };
+
+                        if ok && play_after {
+                            let minimize_on_play = read_options(&root_sh.join("options.ini"))
+                                .get("auto_minimize")
+                                .is_some_and(|v| v == "on");
+                            if minimize_on_play {
+                                let _ = proxy_sh.send_event(UserEvent::Minimize);
+                            }
+                            send_js(&proxy_sh, "window.__onLaunchState('running', 'Запуск игры...')".to_string());
+                            let mut pcmd = Command::new("powershell.exe");
+                            pcmd.current_dir(&root_sh)
+                                .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+                                .arg(root_sh.join("bin").join("launch.ps1"));
+                            if let Some(p) = preset.filter(|s| !s.is_empty()) {
+                                pcmd.arg("-Profile").arg(p);
+                            } else {
+                                pcmd.arg("-NoAutoPreset");
+                            }
+                            apply_overlay_env(&root_sh, &mut pcmd);
+                            #[cfg(windows)]
+                            pcmd.creation_flags(0x0800_0000);
+                            let _ = pcmd.status();
+                        }
+
+                        *launching_done.lock().unwrap() = false;
+                        if ok {
+                            send_js(&proxy_sh, "window.__onLaunchState('idle', 'Шейдеры готовы')".to_string());
+                        }
+                    });
+                }
+                IpcCmd::Stop => {
+                    if let Some(pid) = *pid_ipc.lock().unwrap() {
+                        #[cfg(windows)]
+                        {
+                            let _ = Command::new("taskkill")
+                                .args(["/F", "/T", "/PID", &pid.to_string()])
+                                .creation_flags(0x0800_0000)
+                                .status();
+                        }
+                    }
+                    #[cfg(windows)]
+                    {
+                        let _ = Command::new("taskkill")
+                            .args(["/F", "/IM", "tachyon.exe"])
+                            .creation_flags(0x0800_0000)
+                            .status();
+                        let _ = Command::new("taskkill")
+                            .args(["/F", "/IM", "larp.exe"])
+                            .creation_flags(0x0800_0000)
+                            .status();
+                    }
+                    *pid_ipc.lock().unwrap() = None;
+                    *launching_ipc.lock().unwrap() = false;
+                    send_js(&proxy_ipc, "window.__onLaunchState('idle', 'Остановлено')".to_string());
+                }
+                IpcCmd::Play { profile } => {
+                    let mut guard = launching_ipc.lock().unwrap();
+                    if *guard {
+                        return;
+                    }
+                    *guard = true;
+                    drop(guard);
+
+                    let root_play = root_ipc.clone();
+                    let proxy_play = proxy_ipc.clone();
+                    let launching_done = launching_ipc.clone();
+                    let pid_play = pid_ipc.clone();
+                    let minimize_on_play = read_options(&root_play.join("options.ini"))
+                        .get("auto_minimize")
+                        .is_some_and(|v| v == "on");
+                    send_js(
+                        &proxy_play,
+                        "window.__onLaunchState('checking', 'Проверка файлов и шейдеров...')".to_string(),
+                    );
+
+                    thread::spawn(move || {
+                        if minimize_on_play {
+                            let _ = proxy_play.send_event(UserEvent::Minimize);
+                        }
+                        let progress = std::env::temp_dir().join("tachyon-launch-progress.txt");
+                        let _ = fs::remove_file(&progress);
+                        let mut cmd = Command::new("powershell.exe");
+                        cmd.current_dir(&root_play)
+                            .arg("-NoProfile")
+                            .arg("-ExecutionPolicy")
+                            .arg("Bypass")
+                            .arg("-File")
+                            .arg(root_play.join("bin").join("launch.ps1"))
+                            .arg("-ProgressFile")
+                            .arg(&progress)
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null());
+                        if let Some(p) = normalize_launch_profile(profile.as_deref()) {
+                            cmd.arg("-Profile").arg(p);
+                        } else {
+                            cmd.arg("-NoAutoPreset");
+                        }
+                        apply_overlay_env(&root_play, &mut cmd);
+                        #[cfg(windows)]
+                        cmd.creation_flags(0x0800_0000);
+
+                        match cmd.spawn() {
+                            Ok(mut child) => {
+                                *pid_play.lock().unwrap() = Some(child.id());
+                                loop {
+                                    if let Ok(raw) = fs::read_to_string(&progress) {
+                                        let cols: Vec<&str> = raw.trim().split('\t').collect();
+                                        let stage = cols.first().copied().unwrap_or("").trim();
+                                        let done: u64 = cols.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                        let total: u64 = cols.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                        let cached: u64 = cols.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                        let pipes: u64 = cols.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                        let msg = match stage {
+                                            "check" => "Подготовка среды запуска...",
+                                            "game" => "Игра запущена",
+                                            _ if !stage.is_empty() => "Подготовка шейдеров...",
+                                            _ => "Запуск...",
+                                        };
+                                        if let (Ok(js_msg), Ok(js_stage)) = (serde_json::to_string(msg), serde_json::to_string(stage)) {
+                                            send_js(
+                                                &proxy_play,
+                                                format!("window.__onLaunchState('running', {js_msg}); window.__onPrepStats({{\"stage\":{js_stage},\"done\":{done},\"total\":{total},\"cached\":{cached},\"pipelines\":{pipes}}});"),
+                                            );
+                                        }
+                                    }
+                                    if let Ok(Some(_)) = child.try_wait() {
+                                        break;
+                                    }
+                                    thread::sleep(Duration::from_millis(250));
+                                }
+                            }
+                            Err(e) => {
+                                if let Ok(js_msg) = serde_json::to_string(&format!("Ошибка запуска: {e}")) {
+                                    send_js(&proxy_play, format!("window.__onLaunchState('error', {js_msg})"));
+                                }
+                            }
+                        }
+                        *pid_play.lock().unwrap() = None;
+                        *launching_done.lock().unwrap() = false;
+                        let payload = build_init_payload(&root_play);
+                        if let Ok(json) = serde_json::to_string(&payload) {
+                            send_js(&proxy_play, format!("window.__onInit({json})"));
+                        }
+                        send_js(&proxy_play, "window.__onLaunchState('idle', 'Готов к запуску')".to_string());
+                    });
+                }
+            }
+        })
+        .build(&window)?;
+
+    event_loop.run(move |event, _, control_flow| {
+        *control_flow = ControlFlow::Wait;
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => *control_flow = ControlFlow::Exit,
+            Event::UserEvent(UserEvent::EvalJs(js)) => {
+                let _ = webview.evaluate_script(&js);
+            }
+            Event::UserEvent(UserEvent::Drag) => {
+                let _ = window.drag_window();
+            }
+            Event::UserEvent(UserEvent::Minimize) => {
+                window.set_minimized(true);
+            }
+            Event::UserEvent(UserEvent::Close) => {
+                *control_flow = ControlFlow::Exit;
+            }
+            _ => {}
+        }
+    });
+}

@@ -83,12 +83,18 @@ const getSettingsSubtabs = () => [
   { id: 'advanced', label: T('subAdvanced') },
 ];
 
+function getRecommendedPresetId() {
+  if (S.vram_gb > 0 && S.vram_gb < 7.0) return 'Low-End (6 GB)';
+  if (S.vram_gb >= 7.0 && S.vram_gb < 11.0) return 'Series S';
+  return 'High End PC';
+}
+
 const PRESETS = [
-  { id: 'High End PC', tag: 'RECOMMENDED', desc: 'Series X · Максимум FPS · DLSS', descEn: 'Series X · Max FPS · DLSS' },
+  { id: 'High End PC', tag: '12+ GB', desc: 'Series X · Максимум FPS · DLSS', descEn: 'Series X · Max FPS · DLSS' },
   { id: 'PS5 Pro', tag: '4K · 60 FPS', desc: 'Series X + Ultra RT / Detail', descEn: 'Series X + Ultra RT / Detail' },
   { id: 'XSX', tag: '1440P / 4K', desc: 'Профиль консоли Series X', descEn: 'Series X Console Profile' },
-  { id: 'Series S', tag: '1440P', desc: 'Профиль консоли Series S · Экономия VRAM', descEn: 'Series S Console Profile · Save VRAM' },
-  { id: 'Low-End (6 GB)', tag: '1080P', desc: 'Series S · Минимум памяти', descEn: 'Series S · Low Memory' },
+  { id: 'Series S', tag: '8–10 GB', desc: 'Профиль консоли Series S · Экономия VRAM', descEn: 'Series S Console Profile · Save VRAM' },
+  { id: 'Low-End (6 GB)', tag: '≤ 6 GB', desc: 'Series S · Минимум памяти', descEn: 'Series S · Low Memory' },
 ];
 
 const SCHEMA = {
@@ -774,10 +780,12 @@ function renderContent() {
       target.appendChild(pSec);
       const grid = document.createElement('div');
       grid.className = 'presets-grid';
+      const recPreset = getRecommendedPresetId();
       PRESETS.forEach(p => {
         const card = document.createElement('button');
         card.className = 'preset-card' + (activePreset === p.id ? ' active' : '');
-        card.innerHTML = `<span class="preset-tag">${p.tag}</span><span class="preset-name">${p.id}</span><span class="preset-desc">${L(p.desc, p.descEn || p.desc)}</span>`;
+        const tag = p.id === recPreset ? 'RECOMMENDED' : p.tag;
+        card.innerHTML = `<span class="preset-tag">${tag}</span><span class="preset-name">${p.id}</span><span class="preset-desc">${L(p.desc, p.descEn || p.desc)}</span>`;
         card.onclick = () => sendIpc({ cmd: 'apply_preset', profile: p.id });
         grid.appendChild(card);
       });
@@ -1226,6 +1234,21 @@ function renderContent() {
         missingRt === 0,
         L('Показать', 'Show'),
         () => { S.sysSubtab = 'runtimes'; renderContent(); }
+      ));
+
+      const recPreset = getRecommendedPresetId();
+      const curPreset = S.options.launcher_preset || 'High End PC';
+      const heavyOnLowVram = S.vram_gb > 0 && S.vram_gb < 11.0 && !['Series S', 'Low-End (6 GB)'].includes(curPreset);
+      const texTooHigh = S.vram_gb > 0 && S.vram_gb < 7.0 && (S.options.texture_detail || 'full') === 'full';
+      const presetOk = !heavyOnLowVram && !texTooHigh;
+      main.appendChild(statusRow(
+        L('Профиль под видеокарту', 'VRAM preset check'),
+        presetOk
+          ? `${curPreset} · ${L('подходит для', 'good for')} ${S.vram_gb.toFixed(0)} ${L('ГБ VRAM', 'GB VRAM')}`
+          : `${L('Для', 'For')} ${S.vram_gb.toFixed(0)} ${L('ГБ VRAM рекомендуется', 'GB VRAM we recommend')} ${recPreset}`,
+        presetOk,
+        presetOk ? L('Применить', 'Apply') : L('Применить рекомендуемый', 'Apply recommended'),
+        () => sendIpc({ cmd: 'apply_preset', profile: recPreset })
       ));
 
       const upd = S.updateInfo;

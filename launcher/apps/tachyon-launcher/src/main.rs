@@ -586,6 +586,11 @@ fn build_init_payload(root: &Path) -> InitPayload {
     let (gpu_name, vram_gb, vram_held_mb) = detect_gpu();
     let (game_dir, game_exe_ok) = read_game_dir(root);
     let mut options = read_options(&root.join("options.ini"));
+    if !options.contains_key("launcher_preset") {
+        let rec = recommended_preset_for_hw(vram_gb);
+        apply_preset(root, rec);
+        options = read_options(&root.join("options.ini"));
+    }
     let larp_exe = resolve_larp_exe(root, &options);
     let larp_exe_ok = larp_exe.is_file();
     let data_dir = resolve_data_dir(root, &options);
@@ -764,6 +769,16 @@ fn apply_overlay_env(root: &Path, cmd: &mut Command) {
     }
 }
 
+fn recommended_preset_for_hw(vram_gb: f64) -> &'static str {
+    if vram_gb > 0.0 && vram_gb < 7.0 {
+        "Low-End (6 GB)"
+    } else if vram_gb >= 7.0 && vram_gb < 11.0 {
+        "Series S"
+    } else {
+        "High End PC"
+    }
+}
+
 fn apply_preset(root: &Path, profile: &str) {
     let opts_path = root.join("options.ini");
     let current_opts = read_options(&opts_path);
@@ -771,6 +786,8 @@ fn apply_preset(root: &Path, profile: &str) {
     let game_settings_path = find_profile_dir(&data_dir)
         .unwrap_or_else(|| data_dir.clone())
         .join("settings.ini");
+    let (gpu_name, _, _) = detect_gpu();
+    let is_nvidia = gpu_name.to_ascii_lowercase().contains("nvidia");
 
     let canonical = normalize_launch_profile(Some(profile)).unwrap_or(profile);
     let preset_file = root
@@ -829,6 +846,15 @@ fn apply_preset(root: &Path, profile: &str) {
                 }
             }
         }
+    }
+    if !is_nvidia {
+        let _ = write_option(&opts_path, "upscaler", "fsr");
+        let _ = write_option(&opts_path, "frame_generator", "fsr");
+        let _ = write_option(&opts_path, "ray_reconstruction", "off");
+        let _ = write_option(&opts_path, "neural_rendering", "off");
+        let _ = write_option(&opts_path, "nvapi_cvv", "off");
+        let _ = write_option(&game_settings_path, "upscaler", "fsr");
+        let _ = write_option(&game_settings_path, "frame_generator", "fsr");
     }
     let _ = write_option(&opts_path, "launcher_preset", canonical);
 }

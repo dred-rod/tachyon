@@ -1784,6 +1784,7 @@ fn acquire_global_shard(
 /// thread's rewrite and read that entry as null for one frame.
 fn global_table_bound_with_mode(
     sharded: bool,
+    is_gfx: bool,
     index: usize,
     context: u64,
     block: u64,
@@ -1818,7 +1819,14 @@ fn global_table_bound_with_mode(
         GLOBAL_TABLE_COUNTS[0].fetch_add(1, Ordering::Relaxed);
         let _inside = InsideGuard { entered: true };
         GLOBAL_TABLE_INSIDE.set(true);
+        let kept = is_gfx
+            .then(|| crate::subrender::part_views(context as usize, index))
+            .flatten();
         let result = original(context, block);
+        if let Some(kept) = kept {
+            // SAFETY: same thread/context as `part_views` above.
+            unsafe { kept.put_back(context as usize) };
+        }
         drop(_inside);
         drop(held);
         return result;
@@ -1841,7 +1849,14 @@ fn global_table_bound_with_mode(
     GLOBAL_TABLE_COUNTS[0].fetch_add(1, Ordering::Relaxed);
     HELD_GLOBAL_SHARDS.set(held_mask | bit);
     let _mask_guard = ShardMaskGuard { bit };
+    let kept = is_gfx
+        .then(|| crate::subrender::part_views(context as usize, index))
+        .flatten();
     let result = original(context, block);
+    if let Some(kept) = kept {
+        // SAFETY: same thread/context as `part_views` above.
+        unsafe { kept.put_back(context as usize) };
+    }
     drop(_mask_guard);
     drop(held);
     result
@@ -1852,7 +1867,7 @@ fn global_table_bound<const N: usize>(context: u64, block: u64) -> u64 {
     let original: extern "system" fn(u64, u64) -> u64 =
         unsafe { std::mem::transmute(GLOBAL_TABLE_BINDS[N].load(Ordering::Acquire)) };
     let index = block as u32 as usize;
-    global_table_bound_with_mode(lock_shard_enabled(), index, context, block, original)
+    global_table_bound_with_mode(lock_shard_enabled(), N == 0, index, context, block, original)
 }
 
 extern "system" fn global_table_bound_gfx(context: u64, block: u64) -> u64 {
@@ -4108,19 +4123,19 @@ mod lc2_plus_ours_tests {
             b.wrapping_add(1)
         }
         extern "system" fn nested_same_and_other(c: u64, b: u64) -> u64 {
-            let same = global_table_bound_with_mode(true, b as usize, c, b, leaf);
-            let other = global_table_bound_with_mode(true, 11, c, 11, leaf);
+            let same = global_table_bound_with_mode(true, false, b as usize, c, b, leaf);
+            let other = global_table_bound_with_mode(true, false, 11, c, 11, leaf);
             same + other
         }
         let written = [0u8; 128];
         GLOBAL_TABLE_WRITTEN[0].store(written.as_ptr() as usize, Ordering::Relaxed);
         GLOBAL_TABLE_WRITTEN[1].store(62, Ordering::Relaxed);
-        let r = global_table_bound_with_mode(true, 7, 0, 7, nested_same_and_other);
+        let r = global_table_bound_with_mode(true, false, 7, 0, 7, nested_same_and_other);
         assert_eq!(r, 8 + 12);
         assert_eq!(HELD_GLOBAL_SHARDS.get(), 0);
         // Builds with > 64 blocks fall back cleanly to the unsharded global lock.
         GLOBAL_TABLE_WRITTEN[1].store(128, Ordering::Relaxed);
-        let r2 = global_table_bound_with_mode(true, 7, 0, 7, leaf);
+        let r2 = global_table_bound_with_mode(true, false, 7, 0, 7, leaf);
         assert_eq!(r2, 8);
         GLOBAL_TABLE_WRITTEN[1].store(0, Ordering::Relaxed);
     }

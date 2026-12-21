@@ -3960,3 +3960,72 @@ mod tests {
         light_signal_part_a1_done();
     }
 }
+
+// Adapted from larp-ultimate v0.7 (GPL-3.0-or-later) / VODKA PR #5123.
+const REFLECTION_BLOCK: usize = 0x2F;
+const VIEW_REGISTERS: usize = 0x3980 / 8;
+const VIEW_OBJECTS: usize = 0x40;
+const VIEW_SIZES: usize = 0x6200;
+const VIEW_COMPANIONS: usize = 0xE800;
+const CONTEXT_CHANGED: usize = 0x20;
+const VIEWS_CHANGED: u64 = 0xF;
+
+type SetCompanion = extern "system" fn(usize, usize, u64, u32);
+
+/// The shader resource views a lighting part had bound ([`part_views`]).
+pub(crate) struct PartViews {
+    objects: Vec<u64>,
+    sizes: Vec<u16>,
+    companions: Vec<u64>,
+    set_companion: SetCompanion,
+}
+
+/// Saves the views bound in `context` when a lighting part binds reflection
+/// block `0x2F` before its table is written, so `put_back` can restore them.
+pub(crate) fn part_views(context: usize, block: usize) -> Option<PartViews> {
+    let role = TLS_LIGHT_ROLE.with(|c| c.get());
+    if block != REFLECTION_BLOCK || !matches!(role, 2 | 3) || context == 0 {
+        return None;
+    }
+    let base = LPT_BASE.load(Ordering::Relaxed);
+    if base == 0 {
+        return None;
+    }
+    // SAFETY: the title's own setter of a register's companion, and the
+    // recording thread's context, which only this thread changes.
+    unsafe { Some(PartViews::of(context, std::mem::transmute::<usize, SetCompanion>(base + 0x4430))) }
+}
+
+impl PartViews {
+    unsafe fn of(context: usize, set_companion: SetCompanion) -> Self {
+        unsafe {
+            Self {
+                objects: std::slice::from_raw_parts((context + VIEW_OBJECTS) as *const u64, VIEW_REGISTERS).to_vec(),
+                sizes: std::slice::from_raw_parts((context + VIEW_SIZES) as *const u16, VIEW_REGISTERS).to_vec(),
+                companions: std::slice::from_raw_parts((context + VIEW_COMPANIONS) as *const u64, VIEW_REGISTERS).to_vec(),
+                set_companion,
+            }
+        }
+    }
+
+    pub(crate) unsafe fn put_back(&self, context: usize) {
+        for register in 0..VIEW_REGISTERS {
+            unsafe {
+                let object = (context + VIEW_OBJECTS + register * 8) as *mut u64;
+                let size = (context + VIEW_SIZES + register * 2) as *mut u16;
+                let companion = (context + VIEW_COMPANIONS + register * 8) as *const u64;
+                let (was, was_size, with) = (self.objects[register], self.sizes[register], self.companions[register]);
+                if object.read() == was && size.read() == was_size && companion.read() == with {
+                    continue;
+                }
+                object.write(was);
+                let changed = (context + CONTEXT_CHANGED) as *mut u64;
+                changed.write(changed.read() | VIEWS_CHANGED);
+                if companion.read() != with {
+                    (self.set_companion)(context, register, with, 1);
+                }
+                size.write(was_size);
+            }
+        }
+    }
+}

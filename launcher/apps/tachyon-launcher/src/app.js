@@ -190,7 +190,7 @@ const SCHEMA = {
   ],
   game: [
     { section: 'Общее и фиксы', items: [
-      { key: 'movies', label: 'Пропуск заставок', type: 'select', def: 'intro', opts: [['off','Не пропускать'],['intro','Пропускать заставку'],['once','Пропускать (1 раз)'],['all','Пропускать все']] },
+      { key: 'movies', label: 'Пропуск заставок', type: 'select', def: 'once', opts: [['once','Пропускать заставку'],['intro','Только 4K-интро'],['all','Пропускать все'],['off','Не пропускать']] },
     ]},
     { section: 'Дополнительный контент (DLC)', items: [
       { key: 'ultimate_edition', label: 'Ultimate Edition', type: 'switch', on: 'on', off: 'off' },
@@ -276,10 +276,10 @@ const EN_SCHEMA = {
   'FPS в фоне': 'Background FPS',
   'Авто-прекомпиляция шейдеров': 'Auto Precompile Shaders',
   'Пропуск заставок': 'Skip Intro Movies',
-  'Не пропускать': 'Off',
-  'Пропускать заставку': 'Skip Intro',
-  'Пропускать (1 раз)': 'Skip Once',
+  'Пропускать заставку': 'Skip Startup & Intro',
+  'Только 4K-интро': '4K Intro Only',
   'Пропускать все': 'Skip All',
+  'Не пропускать': 'Off',
   'Ожидание пайплайнов': 'Pipeline Wait',
   'Режим ядер CPU': 'CPU Cores',
   'Яркость меню HDR (nit)': 'HDR Paper White (nit)',

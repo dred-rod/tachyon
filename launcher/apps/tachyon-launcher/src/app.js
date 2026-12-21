@@ -680,6 +680,7 @@ function renderVersionBadge() {
     S.tab = 'system';
     S.sysSubtab = 'status';
     S.updateChecking = true;
+    S.updateManual = true;
     renderTabs();
     renderContent();
     sendIpc({ cmd: 'check_updates' });
@@ -1256,7 +1257,7 @@ function renderContent() {
       let updDesc = L('Проверка обновлений…', 'Checking for updates…');
       let updOk = true;
       let updBtn = L('Проверить', 'Check');
-      let updAction = () => { S.updateChecking = true; renderContent(); sendIpc({ cmd: 'check_updates' }); };
+      let updAction = () => { S.updateChecking = true; S.updateManual = true; renderContent(); sendIpc({ cmd: 'check_updates' }); };
       if (!S.updateChecking && upd) {
         if (upd.status === 'available' && upd.latest) {
           updDesc = `${L('Доступна версия', 'Update available')} v${upd.latest} (${L('текущая', 'current')} v${verNow})`;
@@ -1367,7 +1368,7 @@ function renderContent() {
       const btns = document.createElement('div');
       btns.className = 'quick-row';
       [
-        [T('refresh'), () => { S.log_cleared_at = 0; sendIpc({ cmd: 'refresh_logs' }); }],
+        [T('refresh'), () => { S.log_cleared_at = 0; renderLogPre(); sendIpc({ cmd: 'refresh_logs' }); }],
         [T('copy'), () => {
           const rows = Array.from(document.querySelectorAll('#log-console .log-row'));
           const txt = rows.map(r => r.textContent).join('\n');
@@ -1516,7 +1517,7 @@ function formatStatusText() {
 }
 
 setInterval(() => {
-  if (S.tab === 'logs') sendIpc({ cmd: 'refresh_logs' });
+  if (S.tab === 'system' && S.sysSubtab === 'logs') sendIpc({ cmd: 'refresh_logs' });
   if ((S.launch_state === 'checking' || S.launch_state === 'running') && S.launch_started) {
     const st = document.getElementById('status-text');
     if (st) st.textContent = formatStatusText();
@@ -1688,9 +1689,15 @@ window.__onInit = payload => {
   renderContent();
 };
 window.__onUpdateInfo = info => {
+  const wasManual = !!S.updateManual;
   S.updateChecking = false;
+  S.updateManual = false;
   S.updateInfo = info;
   renderVersionBadge();
+  if (wasManual && info && info.status === 'unconfigured') {
+    const st = document.getElementById('status-text');
+    if (st) st.textContent = L('Укажите update_repo = owner/repo в options.ini', 'Set update_repo = owner/repo in options.ini');
+  }
   if (S.tab === 'system' && S.sysSubtab === 'status') renderContent();
 };
 window.__onSaved = () => {

@@ -405,14 +405,7 @@ fn resolve_larp_exe(root: &Path, opts: &HashMap<String, String>) -> PathBuf {
     opts.get("larp_exe_path")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let tachyon = root.join("bin").join("tachyon.exe");
-            if tachyon.is_file() {
-                tachyon
-            } else {
-                root.join("bin").join("larp.exe")
-            }
-        })
+        .unwrap_or_else(|| root.join("bin").join("tachyon.exe"))
 }
 
 fn find_profile_dir(data_dir: &Path) -> Option<PathBuf> {
@@ -1410,10 +1403,6 @@ fn main() -> anyhow::Result<()> {
                     {
                         let _ = Command::new("taskkill")
                             .args(["/F", "/IM", "tachyon.exe"])
-                            .creation_flags(0x0800_0000)
-                            .status();
-                        let _ = Command::new("taskkill")
-                            .args(["/F", "/IM", "larp.exe"])
                             .creation_flags(0x0800_0000)
                             .status();
                     }

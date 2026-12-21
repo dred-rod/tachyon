@@ -47,7 +47,7 @@ const CAP: LevelFilter = if cfg!(feature = "diagnostics") {
 const DEFAULT: &str = if cfg!(feature = "diagnostics") {
     "info,larp=debug"
 } else {
-    "info"
+    "info,larp_gpu::host=warn,larp_gpu::host::sendprep=warn,larp_gpu::barriers=warn,larp_gpu::driving=warn,larp_gpu::reflex=warn,larp_gpu::descriptor=warn,larp_hle::mouselook=warn"
 };
 
 /// Lines the writer can be behind by before a line has to wait for room.

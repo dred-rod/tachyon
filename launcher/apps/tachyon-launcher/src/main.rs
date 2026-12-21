@@ -612,19 +612,22 @@ fn build_init_payload(root: &Path) -> InitPayload {
         "aim_vignette",
         "rt_ultra",
     ] {
-        if let Some(v) = game_settings.get(k) {
-            if v != "default" {
-                options.insert(k.to_string(), v.clone());
-            }
+        if !options.contains_key(k)
+            && let Some(v) = game_settings.get(k)
+            && v != "default"
+        {
+            options.insert(k.to_string(), v.clone());
         }
     }
-    if let Some(up) = game_settings.get("upscaler") {
+    if !options.contains_key("upscaler")
+        && let Some(up) = game_settings.get("upscaler")
+    {
         if up.eq_ignore_ascii_case("dlss-rr") {
             options.insert("upscaler".to_string(), "dlss".to_string());
-            options.insert("ray_reconstruction".to_string(), "on".to_string());
+            options.entry("ray_reconstruction".to_string()).or_insert_with(|| "on".to_string());
         } else if up != "default" {
             options.insert("upscaler".to_string(), up.clone());
-            options.insert("ray_reconstruction".to_string(), "off".to_string());
+            options.entry("ray_reconstruction".to_string()).or_insert_with(|| "off".to_string());
         }
     }
     if let Some(pdir) = &profile_dir {
@@ -638,11 +641,15 @@ fn build_init_payload(root: &Path) -> InitPayload {
             "panel_offset_x",
             "panel_offset_y",
         ] {
-            if let Some(v) = style_settings.get(k) {
+            if !options.contains_key(k)
+                && let Some(v) = style_settings.get(k)
+            {
                 options.insert(k.to_string(), v.clone());
             }
         }
-        if let Some(ov) = style_settings.get("perf_overlay") {
+        if !options.contains_key("perf_overlay")
+            && let Some(ov) = style_settings.get("perf_overlay")
+        {
             let mapped = if ov == "mini" { "small" } else { ov.as_str() };
             options.insert("perf_overlay".to_string(), mapped.to_string());
         }
@@ -1431,6 +1438,18 @@ fn main() -> anyhow::Result<()> {
                     );
 
                     thread::spawn(move || {
+                        let opts_path = root_play.join("options.ini");
+                        let pre_opts = read_options(&opts_path);
+                        let data_dir_play = resolve_data_dir(&root_play, &pre_opts);
+                        let pdir_play = find_profile_dir(&data_dir_play);
+                        let pre_settings = pdir_play
+                            .as_ref()
+                            .map(|p| read_options_raw(&p.join("settings.ini")))
+                            .unwrap_or_default();
+                        let pre_style = pdir_play
+                            .as_ref()
+                            .map(|p| read_options_raw(&p.join("menu_style.ini")))
+                            .unwrap_or_default();
                         if minimize_on_play {
                             let _ = proxy_play.send_event(UserEvent::Minimize);
                         }
@@ -1495,6 +1514,62 @@ fn main() -> anyhow::Result<()> {
                         }
                         *pid_play.lock().unwrap() = None;
                         *launching_done.lock().unwrap() = false;
+                        if let Some(pdir) = find_profile_dir(&data_dir_play) {
+                            let post_settings = read_options_raw(&pdir.join("settings.ini"));
+                            for (k, v) in &post_settings {
+                                if pre_settings.get(k) != Some(v) {
+                                    if k == "upscaler" {
+                                        if v.eq_ignore_ascii_case("dlss-rr") {
+                                            let _ = write_option(&opts_path, "upscaler", "dlss");
+                                            let _ = write_option(&opts_path, "ray_reconstruction", "on");
+                                        } else {
+                                            let _ = write_option(&opts_path, "upscaler", v);
+                                            let _ = write_option(&opts_path, "ray_reconstruction", "off");
+                                        }
+                                    } else if matches!(
+                                        k.as_str(),
+                                        "texture_detail"
+                                            | "crowd_density"
+                                            | "traffic_density"
+                                            | "population_hotkey"
+                                            | "upscaler_mode"
+                                            | "upscaler_sharpening"
+                                            | "frame_generator"
+                                            | "frame_generation"
+                                            | "first_person"
+                                            | "reflex"
+                                            | "frame_warp"
+                                            | "aniso_16"
+                                            | "depth_of_field"
+                                            | "vignette"
+                                            | "aim_vignette"
+                                            | "rt_ultra"
+                                    ) {
+                                        let _ = write_option(&opts_path, k, v);
+                                    }
+                                }
+                            }
+                            let post_style = read_options_raw(&pdir.join("menu_style.ini"));
+                            for (k, v) in &post_style {
+                                if pre_style.get(k) != Some(v) {
+                                    if k == "perf_overlay" {
+                                        let mapped = if v == "mini" { "small" } else { v.as_str() };
+                                        let _ = write_option(&opts_path, "perf_overlay", mapped);
+                                    } else if matches!(
+                                        k.as_str(),
+                                        "display_mode"
+                                            | "menu_opacity"
+                                            | "menu_scale"
+                                            | "panel_opacity"
+                                            | "panel_scale"
+                                            | "panel_offset_x"
+                                            | "panel_offset_y"
+                                    ) {
+                                        let _ = write_option(&opts_path, k, v);
+                                    }
+                                }
+                            }
+                        }
                         let payload = build_init_payload(&root_play);
                         if let Ok(json) = serde_json::to_string(&payload) {
                             send_js(&proxy_play, format!("window.__onInit({json})"));

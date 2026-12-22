@@ -2468,6 +2468,11 @@ function isSystemReady() {
 function syncStatusPill() {
   const pill = document.getElementById('status-pill');
   const st = document.getElementById('status-text');
+  if (!S.initialized) {
+    if (pill) pill.className = 'status-pill';
+    if (st) st.textContent = '';
+    return;
+  }
   if (S.launch_state === 'idle') {
     const ok = isSystemReady();
     if (pill) {
@@ -2527,6 +2532,7 @@ function pathRow(name, val, buttons) {
 }
 
 function buildSetupGuideCard() {
+  if (!S.initialized) return null;
   const reqRt = S.runtimes.filter(r => isRuntimeRequired(r.id));
   const verifiedRt = reqRt.filter(r => r.status === 'Verified').length;
   const totalRt = reqRt.length;
@@ -3871,6 +3877,7 @@ document.addEventListener('click', e => {
 });
 
 window.__onInit = payload => {
+  S.initialized = true;
   Object.assign(S, payload);
   renderTabs();
   renderSysCard();

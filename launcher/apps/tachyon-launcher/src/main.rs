@@ -12,7 +12,7 @@ use sysinfo::System;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::window::{ResizeDirection, WindowBuilder};
-use wry::WebViewBuilder;
+use wry::{WebContext, WebViewBuilder};
 
 mod runtimes;
 
@@ -1463,7 +1463,10 @@ fn main() -> anyhow::Result<()> {
     let init_opts = read_options(&root.join("options.ini"));
     let init_opts_json = serde_json::to_string(&init_opts).unwrap_or_else(|_| "{}".to_owned());
 
-    let webview = WebViewBuilder::new()
+    let webview_dir = root.join("cache").join("webview2");
+    let _ = fs::create_dir_all(&webview_dir);
+    let mut web_context = WebContext::new(Some(webview_dir));
+    let webview = WebViewBuilder::with_web_context(&mut web_context)
         .with_initialization_script(&format!("window.__INIT_OPTIONS = {init_opts_json};"))
         .with_custom_protocol("app".into(), |_id, request| {
             let path = request.uri().path();

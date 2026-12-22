@@ -3042,8 +3042,19 @@ function renderContent() {
       left.append(h1, sub);
       const recheckBtn = document.createElement('button');
       recheckBtn.className = 'btn-sec';
-      recheckBtn.textContent = L('Перепроверить всё', 'Recheck all');
+      if (S.rt_verifying || S.updateChecking) {
+        recheckBtn.textContent = L('Проверка…', 'Checking…');
+        recheckBtn.disabled = true;
+      } else if (S.rt_verify_done) {
+        recheckBtn.textContent = `✓ ${L('Проверено', 'Checked')}`;
+        recheckBtn.style.borderColor = 'rgba(61,220,151,.55)';
+        recheckBtn.style.color = '#6ef0b4';
+      } else {
+        recheckBtn.textContent = L('Перепроверить всё', 'Recheck all');
+      }
       recheckBtn.onclick = () => {
+        S.rt_verifying = true;
+        S.rt_verify_done = false;
         S.updateChecking = true;
         renderContent();
         sendIpc({ cmd: 'refresh_runtimes' });

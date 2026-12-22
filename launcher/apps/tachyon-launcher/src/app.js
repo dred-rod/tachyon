@@ -2844,6 +2844,18 @@ function renderContent() {
         S.updateChecking ? L('Проверка…', 'Checking…') : updBtn,
         updAction
       ));
+      if (!S.updateChecking && upd && upd.status === 'available' && upd.notes && upd.notes.trim()) {
+        const notesBox = document.createElement('div');
+        notesBox.className = 'update-notes';
+        const notesHead = document.createElement('div');
+        notesHead.className = 'update-notes-head';
+        notesHead.textContent = `${L('Что нового в', "What's new in")} v${upd.latest || ''}`.trim();
+        const notesBody = document.createElement('div');
+        notesBody.className = 'update-notes-body';
+        notesBody.textContent = upd.notes.trim();
+        notesBox.append(notesHead, notesBody);
+        main.appendChild(notesBox);
+      }
 
       root.appendChild(main);
       return;

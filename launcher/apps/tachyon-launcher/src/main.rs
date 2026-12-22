@@ -1270,7 +1270,7 @@ fn apply_preset(root: &Path, profile: &str) {
         return;
     }
 
-    let vodka_spec = match profile {
+    let preset_spec = match profile {
         "max-fps" => Some(("performance", "1 level down", "0.75", "40%", "40%")),
         "performance" => Some(("balanced", "full", "0.85", "50%", "50%")),
         "balanced" => Some(("quality", "full", "1.00", "75%", "75%")),
@@ -1278,7 +1278,7 @@ fn apply_preset(root: &Path, profile: &str) {
         _ => None,
     };
 
-    if let Some((up_mode, tex_detail, view_dist, crowd, traffic)) = vodka_spec {
+    if let Some((up_mode, tex_detail, view_dist, crowd, traffic)) = preset_spec {
         let up = if is_nvidia { "dlss" } else { "fsr" };
         let rr_on = is_nvidia
             && current_opts

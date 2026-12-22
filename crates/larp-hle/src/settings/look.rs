@@ -73,7 +73,7 @@ pub(super) enum Item {
     KeyboardDriving,
     /// DLSS Ray Reconstruction toggle (backed by `upscaler = dlss-rr`).
     RayReconstruction(usize),
-    /// Live MnK setting stored in `bindings.ini` (matching VODKA `controls::Id`).
+    /// Live MnK setting stored in `bindings.ini`.
     Mnk(MnkId),
     /// Live key binding from `mnk::CONTROLS[idx]`.
     Bind(usize),
@@ -210,7 +210,7 @@ struct Tab {
     sections: Vec<Section>,
 }
 
-/// The tested options' places: 5 clean tabs matching VODKA 0.8.1.
+/// The tested options' places across the settings tabs.
 const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     (
         "Display",

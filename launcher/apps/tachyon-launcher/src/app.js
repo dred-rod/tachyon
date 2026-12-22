@@ -2460,11 +2460,26 @@ function syncStatusPill() {
   const st = document.getElementById('status-text');
   if (S.launch_state === 'idle') {
     const ok = isSystemReady();
-    if (pill) pill.className = 'status-pill' + (ok ? '' : ' warn');
+    if (pill) {
+      pill.className = 'status-pill' + (ok ? '' : ' warn');
+      pill.style.cursor = ok ? '' : 'pointer';
+      pill.onclick = ok ? null : () => {
+        if (!S.game_exe_ok) {
+          S.tab = 'system'; S.sysSubtab = 'status'; renderTabs(); renderContent();
+          sendIpc({ cmd: 'pick_game_dir' });
+        } else {
+          S.tab = 'system'; S.sysSubtab = 'runtimes'; renderTabs(); renderContent();
+        }
+      };
+    }
     if (st) st.textContent = !S.game_exe_ok ? T('pickGame') : (ok ? T('ready') : T('setupNeeded'));
     return;
   }
-  if (pill) pill.className = 'status-pill' + (S.launch_state === 'checking' || S.launch_state === 'running' ? ' busy' : S.launch_state === 'error' ? ' warn' : '');
+  if (pill) {
+    pill.className = 'status-pill' + (S.launch_state === 'checking' || S.launch_state === 'running' ? ' busy' : S.launch_state === 'error' ? ' warn' : '');
+    pill.style.cursor = '';
+    pill.onclick = null;
+  }
   if (st) st.textContent = formatStatusText();
 }
 
@@ -2501,11 +2516,105 @@ function pathRow(name, val, buttons) {
   return row;
 }
 
+function buildSetupGuideCard() {
+  const reqRt = S.runtimes.filter(r => r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat');
+  const verifiedRt = reqRt.filter(r => r.status === 'Verified').length;
+  const totalRt = reqRt.length;
+  const missingRt = reqRt.filter(r => r.status !== 'Verified').length;
+
+  const guide = document.createElement('div');
+  guide.className = 'setup-guide';
+  const gHead = document.createElement('div');
+  gHead.className = 'setup-head';
+  const gh2 = document.createElement('h2');
+  gh2.textContent = T('setupTitle');
+  const gp = document.createElement('p');
+  gp.textContent = T('setupSub');
+  gHead.append(gh2, gp);
+
+  const list = document.createElement('ol');
+  list.className = 'setup-list';
+
+  const makeStep = (num, stateCls, title, desc, actions) => {
+    const li = document.createElement('li');
+    li.className = `setup-step ${stateCls}`;
+    const badge = document.createElement('span');
+    badge.className = 'step-num';
+    badge.textContent = stateCls === 'done' ? '✓' : String(num);
+    const copy = document.createElement('div');
+    copy.className = 'step-copy';
+    const st = document.createElement('strong');
+    st.textContent = title;
+    const sm = document.createElement('small');
+    sm.textContent = desc;
+    copy.append(st, sm);
+    li.append(badge, copy);
+    if (actions.length) {
+      const act = document.createElement('div');
+      act.className = 'setup-actions';
+      actions.forEach(a => act.appendChild(a));
+      li.appendChild(act);
+    }
+    return li;
+  };
+
+  const b1 = document.createElement('button');
+  b1.className = S.game_exe_ok ? 'btn-sec' : 'btn-upd-primary';
+  b1.textContent = S.game_exe_ok ? L('Изменить', 'Change') : T('pick');
+  b1.onclick = () => sendIpc({ cmd: 'pick_game_dir' });
+  list.appendChild(makeStep(
+    1,
+    S.game_exe_ok ? 'done' : 'now',
+    T('setupStep1Title'),
+    S.game_exe_ok ? (S.game_dir || T('gameFound')) : T('setupStep1Desc'),
+    [b1]
+  ));
+
+  const s2Actions = [];
+  if (missingRt > 0) {
+    const b2 = document.createElement('button');
+    b2.className = S.game_exe_ok ? 'btn-upd-primary' : 'btn-sec';
+    b2.disabled = !!S.rt_busy;
+    b2.textContent = S.rt_busy ? (S.rt_msg || T('downloading')) : T('installMissing');
+    b2.onclick = () => sendIpc({ cmd: 'install_missing_runtimes' });
+    s2Actions.push(b2);
+  }
+  const b2Show = document.createElement('button');
+  b2Show.className = 'btn-sec';
+  b2Show.textContent = L('Показать', 'Show');
+  b2Show.onclick = () => { S.tab = 'system'; S.sysSubtab = 'runtimes'; renderTabs(); renderContent(); };
+  s2Actions.push(b2Show);
+  list.appendChild(makeStep(
+    2,
+    missingRt === 0 ? 'done' : (S.game_exe_ok ? 'now' : 'later'),
+    T('setupStep2Title'),
+    missingRt === 0 ? T('setupStep2Done') : `${T('setupStep2Desc')} (${verifiedRt}/${totalRt})`,
+    s2Actions
+  ));
+
+  const b3 = document.createElement('button');
+  b3.className = 'btn-sec';
+  b3.disabled = !S.game_exe_ok || !S.larp_exe_ok || S.launch_state !== 'idle';
+  b3.textContent = T('prepShaders');
+  b3.onclick = () => sendIpc({ cmd: 'prepare_shaders', play_after: false });
+  list.appendChild(makeStep(
+    3,
+    S.shaders_ready ? 'done' : ((S.game_exe_ok && missingRt === 0) ? 'now' : 'later'),
+    T('setupStep3Title'),
+    T('setupStep3Desc'),
+    [b3]
+  ));
+
+  guide.append(gHead, list);
+  return guide;
+}
+
 function renderContent() {
   const root = document.getElementById('content');
   root.innerHTML = '';
 
   if (S.tab === 'settings') {
+    if (!isSystemReady()) root.appendChild(buildSetupGuideCard());
     const top = document.createElement('div');
     top.className = 'quick-row';
     top.style.justifyContent = 'space-between';
@@ -2956,93 +3065,7 @@ function renderContent() {
       head.append(left, recheckBtn);
       root.appendChild(head);
 
-      if (!allReady) {
-        const guide = document.createElement('div');
-        guide.className = 'setup-guide';
-        const gHead = document.createElement('div');
-        gHead.className = 'setup-head';
-        const gh2 = document.createElement('h2');
-        gh2.textContent = T('setupTitle');
-        const gp = document.createElement('p');
-        gp.textContent = T('setupSub');
-        gHead.append(gh2, gp);
-
-        const list = document.createElement('ol');
-        list.className = 'setup-list';
-
-        const makeStep = (num, stateCls, title, desc, actions) => {
-          const li = document.createElement('li');
-          li.className = `setup-step ${stateCls}`;
-          const badge = document.createElement('span');
-          badge.className = 'step-num';
-          badge.textContent = stateCls === 'done' ? '✓' : String(num);
-          const copy = document.createElement('div');
-          copy.className = 'step-copy';
-          const st = document.createElement('strong');
-          st.textContent = title;
-          const sm = document.createElement('small');
-          sm.textContent = desc;
-          copy.append(st, sm);
-          li.append(badge, copy);
-          if (actions.length) {
-            const act = document.createElement('div');
-            act.className = 'setup-actions';
-            actions.forEach(a => act.appendChild(a));
-            li.appendChild(act);
-          }
-          return li;
-        };
-
-        const b1 = document.createElement('button');
-        b1.className = S.game_exe_ok ? 'btn-sec' : 'btn-upd-primary';
-        b1.textContent = S.game_exe_ok ? L('Изменить', 'Change') : T('pick');
-        b1.onclick = () => sendIpc({ cmd: 'pick_game_dir' });
-        list.appendChild(makeStep(
-          1,
-          S.game_exe_ok ? 'done' : 'now',
-          T('setupStep1Title'),
-          S.game_exe_ok ? (S.game_dir || T('gameFound')) : T('setupStep1Desc'),
-          [b1]
-        ));
-
-        const s2Actions = [];
-        if (missingRt > 0) {
-          const b2 = document.createElement('button');
-          b2.className = S.game_exe_ok ? 'btn-upd-primary' : 'btn-sec';
-          b2.disabled = !!S.rt_busy;
-          b2.textContent = S.rt_busy ? (S.rt_msg || T('downloading')) : T('installMissing');
-          b2.onclick = () => sendIpc({ cmd: 'install_missing_runtimes' });
-          s2Actions.push(b2);
-        }
-        const b2Show = document.createElement('button');
-        b2Show.className = 'btn-sec';
-        b2Show.textContent = L('Показать', 'Show');
-        b2Show.onclick = () => { S.sysSubtab = 'runtimes'; renderContent(); };
-        s2Actions.push(b2Show);
-        list.appendChild(makeStep(
-          2,
-          missingRt === 0 ? 'done' : (S.game_exe_ok ? 'now' : 'later'),
-          T('setupStep2Title'),
-          missingRt === 0 ? T('setupStep2Done') : `${T('setupStep2Desc')} (${verifiedRt}/${totalRt})`,
-          s2Actions
-        ));
-
-        const b3 = document.createElement('button');
-        b3.className = 'btn-sec';
-        b3.disabled = !S.game_exe_ok || !S.larp_exe_ok || S.launch_state !== 'idle';
-        b3.textContent = T('prepShaders');
-        b3.onclick = () => sendIpc({ cmd: 'prepare_shaders', play_after: false });
-        list.appendChild(makeStep(
-          3,
-          S.shaders_ready ? 'done' : ((S.game_exe_ok && missingRt === 0) ? 'now' : 'later'),
-          T('setupStep3Title'),
-          T('setupStep3Desc'),
-          [b3]
-        ));
-
-        guide.append(gHead, list);
-        root.appendChild(guide);
-      }
+      if (!allReady) root.appendChild(buildSetupGuideCard());
 
       const hw = document.createElement('div');
       hw.className = 'hw-strip';

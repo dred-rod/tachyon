@@ -99,7 +99,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         "Graphics",
         &[
             ("Image quality", &["upscaler", "upscaler_mode", "ray_reconstruction", "upscaler_sharpening", "upscaler_sharpener"]),
-            ("Smoothness and response", &["frame_generation", "frame_generator", "reflex", "frame_warp", "frame_pacing"]),
+            ("Smoothness and response", &["frame_generation", "frame_generator", "reflex", "frame_warp", "frame_warp_reach", "frame_warp_with_fg", "frame_pacing"]),
             ("Detail", &["texture_detail", "draw_scale", "crowd_density", "traffic_density", "population_hotkey"]),
             ("Effects", &["motion_blur", "+depth_of_field", "color_filter", "vignette", "aim_vignette", "dark_edges", "heat_haze", "rain_fix"]),
             ("Experimental", &["neural_rendering", "neural_rendering_scale", "neural_rendering_passes", "neural_rendering_style", "neural_rendering_strength", "neural_rendering_detail", "neural_rendering_local_tone", "neural_rendering_skin_detail", "neural_rendering_auto_mask", "neural_rendering_preset"]),
@@ -118,7 +118,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     (
         "Advanced",
         &[
-            ("Rendering", &["scaling_mode", "taa", "motion_blur_limit", "motion_blur_scale", "frame_warp_reach", "sync_interval"]),
+            ("Rendering", &["scaling_mode", "taa", "motion_blur_limit", "motion_blur_scale", "sync_interval"]),
             ("Shadows and ray tracing", &["directional_shadow_quality", "local_shadow_quality", "rt_directional_shadows", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "bvh_quality", "directional_screen_space_shadow_quality", "world_height_shadow_quality", "shadow_alpha_shadow_quality", "shadow_alpha_tinted_shadows", "shadow_grass_shadows", "shadow_long_shadows", "shadow_particle_shadows", "shadow_soft_shadows"]),
             ("Lighting and fog", &["global_illumination_quality", "volumetrics_quality", "lighting_quality", "volumetrics_lighting_quality", "volumetrics_raymarch_resolution_unclamped", "alpha_transmission", "subsurface_scatter_quality", "lens_flares_screen_res_div_exponent", "timecycle_quality"]),
             ("Water and reflections", &["water_quality", "reflection_quality", "mirror_quality", "water_lighting_quality", "water_reflection_res_x", "water_reflection_res_y", "water_reflection_ssr", "water_simulation_quality", "water_surface_wave_sim_quality", "water_tessellation_quality", "ssro_sample_count"]),
@@ -132,7 +132,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
             ("look.section.language", &["language"]),
             ("look.section.menu", &["*export", "*import", "*restart"]),
             ("look.section.panels", &["+panel_shown", "+perf_overlay", "+panel_scale", "+menu_scale", "+menu_opacity", "+panel_opacity", "+panel_offset_x", "+panel_offset_y"]),
-            ("Memory", &["+stream_budget", "+card_budget", "*heap", "nvapi_cvv"]),
+            ("Memory", &["+stream_budget", "+card_budget", "vram_limit", "*heap", "nvapi_cvv"]),
         ],
     ),
 ];

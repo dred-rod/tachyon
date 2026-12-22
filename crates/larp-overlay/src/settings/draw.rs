@@ -105,7 +105,7 @@ fn list(c: &mut Canvas, t: &Theme, view: &SettingsView) {
                     if *major {
                         c.fill(rule(LABEL_X, rect.y, right), t.line);
                     }
-                    text(c, LABEL_X, y, &fit(title, style, right - LABEL_X), style, t.accent.mix(t.fg, 0.45));
+                    text(c, LABEL_X, y, &fit(title, style, right - LABEL_X), style, t.accent);
                     let mut y = rect.y + line.note_top;
                     for note in &line.notes {
                         text(c, LABEL_X, y + NOTE_HEIGHT / 2.0, note, NOTE, t.muted);
@@ -145,9 +145,9 @@ fn choices(c: &mut Canvas, t: &Theme, view: &SettingsView) {
             let bw = measure("default", badge_style) + 12.0;
             let bx = row.right() - 26.0 - bw;
             let badge = Rect::new(bx, row.center().y - 8.5, bw, 17.0);
-            c.rounded(badge, 8.5, t.accent);
-            c.outline(badge, 8.5, 1.0, t.accent.mix(Rgb::hex(0xffffff), 0.55));
-            centred(c, badge, "default", badge_style, t.on_accent);
+            c.rounded(badge, 8.5, t.panel.mix(t.accent, 0.16));
+            c.outline(badge, 8.5, 1.0, t.accent.mix(t.line_strong, 0.45));
+            centred(c, badge, "default", badge_style, t.accent);
             right_reserve += bw + 6.0;
         }
         let text = fit(label, style, (row.width - 14.0 - right_reserve).max(40.0));
@@ -157,9 +157,13 @@ fn choices(c: &mut Canvas, t: &Theme, view: &SettingsView) {
 
 fn row(c: &mut Canvas, t: &Theme, view: &SettingsView, i: usize, rect: Rect, setting: &Setting) {
     let selected = view.selected == i;
+    let card = Rect::new(rect.x, rect.y + 2.0, rect.width, (rect.height - 4.0).max(1.0));
     if selected {
-        c.surface(rect, 14.0, t.panel.mix(t.surface, 0.55));
-        c.outline(rect, 14.0, 1.0, t.line_strong);
+        c.surface(card, 14.0, t.panel.mix(t.surface, 0.65));
+        c.outline(card, 14.0, 1.0, t.accent.mix(t.line_strong, 0.5));
+    } else {
+        c.surface(card, 14.0, t.panel);
+        c.outline(card, 14.0, 1.0, t.line);
     }
     let y = rect.center().y;
     let control = control_rect(&setting.control, y);

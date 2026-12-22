@@ -575,6 +575,7 @@
     "controls.bind.lookup.label": "Правый стик вверх",
     "controls.bind.lookdown.label": "Правый стик вниз",
     "controls.bind.lookleft.label": "Правый стик влево",
-    "controls.bind.lookright.label": "Правый стик вправо"
+    "controls.bind.lookright.label": "Правый стик вправо",
+    "look.section.frame_warp_exp": "Frame Warp (Экспериментально)"
   }
 }

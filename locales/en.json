@@ -573,6 +573,7 @@
     "controls.bind.lookup.label": "Right stick up",
     "controls.bind.lookdown.label": "Right stick down",
     "controls.bind.lookleft.label": "Right stick left",
-    "controls.bind.lookright.label": "Right stick right"
+    "controls.bind.lookright.label": "Right stick right",
+    "look.section.frame_warp_exp": "Frame Warp (Experimental)"
   }
 }

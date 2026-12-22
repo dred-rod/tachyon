@@ -172,6 +172,8 @@ const SCHEMA = {
       { key: 'mfg_unlocker', label: 'MFG Unlocker (RTX 20/30/40)', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
       { key: 'xess_fg', label: 'XeSS Frame Generation', type: 'select', def: 'off', opts: [['off','Выкл'],['2','2×'],['3','3×'],['4','4×']] },
       { key: 'reflex', label: 'NVIDIA Reflex', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['boost','Boost'],['off','Выкл']] },
+    ]},
+    { section: 'Frame Warp (Reflex 2)', experimental: true, items: [
       { key: 'frame_warp', label: 'Reflex 2 Frame Warp', type: 'switch', on: 'on', off: 'off' },
       { key: 'frame_warp_reach', label: 'Угол Frame Warp', type: 'select', def: '2.0', opts: [['0.5','0.5°'],['1.0','1.0°'],['1.5','1.5°'],['2.0','2.0°'],['2.5','2.5°'],['3.0','3.0°'],['3.5','3.5°'],['4.0','4.0°']] },
     ]},

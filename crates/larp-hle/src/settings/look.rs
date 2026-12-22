@@ -224,7 +224,8 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         "Graphics",
         &[
             ("Image quality", &["upscaler", "upscaler_mode", "ray_reconstruction", "upscaler_sharpener", "upscaler_sharpening"]),
-            ("Smoothness and response", &["frame_generation", "frame_generator", "reflex", "frame_warp", "frame_warp_reach", "frame_pacing"]),
+            ("Smoothness and response", &["frame_generation", "frame_generator", "reflex", "frame_pacing"]),
+            ("Frame Warp (Experimental)", &["frame_warp", "frame_warp_reach"]),
             ("Detail", &["texture_detail", "lod_scale", "crowd_density", "traffic_density"]),
             ("Effects", &["motion_blur", "+depth_of_field", "color_filter", "vignette", "aim_vignette", "dark_edges", "heat_haze", "rain_fix"]),
             ("Ray tracing", &["+rt_experimental", "+rt_ultra"]),
@@ -444,6 +445,7 @@ fn tr_label(key: &str) -> &str {
         "Camera" => t("look.section.camera"),
         "Image quality" => t("look.section.image"),
         "Smoothness and response" if ru => "Плавность и отклик",
+        "Frame Warp (Experimental)" => t("look.section.frame_warp_exp"),
         "Detail" => t("look.section.detail"),
         "Effects" if ru => "Эффекты",
         "Ray tracing" if ru => "Трассировка лучей",

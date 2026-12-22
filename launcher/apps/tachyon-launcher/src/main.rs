@@ -1889,7 +1889,17 @@ fn main() -> anyhow::Result<()> {
                     let root_rt = root_ipc.clone();
                     let proxy_rt = proxy_ipc.clone();
                     thread::spawn(move || {
+                        let mut last_pkg = String::new();
                         let emit = |pkg_id: &str, done: u64, total: u64, msg: &str| {
+                            if id == "all" && !last_pkg.is_empty() && last_pkg != pkg_id {
+                                let list = runtimes::check_all(&root_rt);
+                                if let Ok(json) = serde_json::to_string(&list) {
+                                    send_js(&proxy_rt, format!("window.__onRuntimesUpdate({json})"));
+                                }
+                            }
+                            if last_pkg != pkg_id {
+                                last_pkg = pkg_id.to_string();
+                            }
                             if let (Ok(js_id), Ok(js_msg)) = (serde_json::to_string(pkg_id), serde_json::to_string(msg)) {
                                 send_js(&proxy_rt, format!("window.__onRuntimeProgress({js_id}, {done}, {total}, {js_msg})"));
                             }

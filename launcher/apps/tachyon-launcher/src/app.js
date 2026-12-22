@@ -3842,6 +3842,12 @@ window.__onExtraModsDir = dir => {
   S.options.extra_mods_dir = dir;
   if (S.tab === 'mods') renderContent();
 };
+window.__onRuntimesUpdate = list => {
+  S.runtimes = list;
+  renderTabs();
+  syncStatusPill();
+  if (S.tab === 'system' || S.tab === 'settings') renderContent();
+};
 window.__onRuntimes = list => {
   const wasVerifying = !!S.rt_verifying;
   S.runtimes = list;

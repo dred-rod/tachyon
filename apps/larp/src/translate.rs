@@ -198,6 +198,11 @@ pub fn run(
         jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()));
     let seen = Mutex::new(HashSet::new());
     let total = Mutex::new(Tally::default());
+    if let Some(cache_dir) = std::env::var_os("LARP_CACHE_DIR") {
+        let shaders_dir = PathBuf::from(cache_dir).join("shaders");
+        let _ = std::fs::create_dir_all(&shaders_dir);
+        larp_gpu::shader_cache::use_shader_cache(shaders_dir);
+    }
     let progress_path = std::env::var_os("LARP_PRECOMPILE_PROGRESS").map(PathBuf::from);
     let mut prev_done = 0usize;
     let mut prev_translated = 0usize;
@@ -389,6 +394,21 @@ fn translate(
         t.duplicates += 1;
         if t.list {
             t.lines.push(format!("{}  duplicate", example()));
+        }
+        return;
+    }
+    static USE_CACHE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *USE_CACHE.get_or_init(|| std::env::var_os("LARP_CACHE_DIR").is_some()) {
+        t.programs += 1;
+        match larp_gpu::shader_cache::translate_and_cache(&bytes) {
+            Ok(shader) => {
+                let stage = shader.stage;
+                *counter(t, stage, 0) += 1;
+                *counter(t, stage, 1) += 1;
+                let lbl = || format!("{} {:?}", example(), stage);
+                check(shader, t, checks, lbl);
+            }
+            Err(e) => t.fail(e, example),
         }
         return;
     }

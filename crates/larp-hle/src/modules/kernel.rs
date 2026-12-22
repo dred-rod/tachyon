@@ -458,6 +458,68 @@ pub extern "C" fn _register_thread_local_exe_atexit_callback(_callback: usize) {
 const ERROR_MOD_NOT_FOUND: u32 = 126;
 const ERROR_PROC_NOT_FOUND: u32 = 127;
 
+fn parse_game_language(raw: Option<&str>) -> Option<String> {
+    let tag = raw?.trim();
+    if tag.is_empty()
+        || tag.eq_ignore_ascii_case("auto")
+        || tag.eq_ignore_ascii_case("default")
+        || tag.eq_ignore_ascii_case("system")
+    {
+        return None;
+    }
+    if tag.len() <= 32
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        Some(tag.replace('_', "-"))
+    } else {
+        tracing::warn!(value = tag, "LARP_GAME_LANGUAGE: invalid locale tag, ignoring");
+        None
+    }
+}
+
+/// Configured in-game language override from `LARP_GAME_LANGUAGE`, if any.
+pub(crate) fn game_language_override() -> Option<&'static str> {
+    static LANG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    LANG.get_or_init(|| {
+        let parsed = parse_game_language(std::env::var("LARP_GAME_LANGUAGE").ok().as_deref());
+        if let Some(ref locale) = parsed {
+            tracing::info!(locale = %locale, "game language: overriding system locale (LARP_GAME_LANGUAGE)");
+        }
+        parsed
+    })
+    .as_deref()
+}
+
+fn write_locale_wide(locale: &str, out: *mut u16, cap: i32) -> i32 {
+    let wide: Vec<u16> = locale.encode_utf16().chain(Some(0)).collect();
+    if out.is_null() || cap <= 0 || (cap as usize) < wide.len() {
+        return 0;
+    }
+    // SAFETY: caller supplied `out` writable for `cap` UTF-16 code units.
+    unsafe {
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), out, wide.len());
+    }
+    wide.len() as i32
+}
+
+/// `int GetUserDefaultLocaleName(LPWSTR lpLocaleName, int cchLocaleName)`:
+/// overrides the in-game text/subtitle locale with `LARP_GAME_LANGUAGE` when set.
+pub extern "system" fn GetUserDefaultLocaleName(out: *mut u16, cap: i32) -> i32 {
+    if let Some(locale) = game_language_override() {
+        let written = write_locale_wide(locale, out, cap);
+        if written == 0 {
+            host::set_last_error(ERROR_INSUFFICIENT_BUFFER);
+        }
+        return written;
+    }
+    host!(
+        "kernelbase.dll",
+        "GetUserDefaultLocaleName": extern "system" fn(*mut u16, i32) -> i32
+    )(out, cap)
+}
+
 pub(crate) fn module() -> HleModule {
     HleModule {
         name: "kernel",
@@ -465,6 +527,7 @@ pub(crate) fn module() -> HleModule {
             "kernel32.dll",
             "kernelbase.dll",
             "api-ms-win-core-libraryloader-*",
+            "api-ms-win-core-localization-*",
             "api-ms-win-core-processthreads-*",
             "api-ms-win-core-debug-*",
             "api-ms-win-core-errorhandling-*",
@@ -475,6 +538,7 @@ pub(crate) fn module() -> HleModule {
             hle_export!(GetModuleHandleA),
             hle_export!(GetModuleFileNameW),
             hle_export!(GetModuleFileNameA),
+            hle_export!(GetUserDefaultLocaleName),
             hle_export!(LoadLibraryExA),
             hle_export!(LoadLibraryExW),
             hle_export!(LoadLibraryA),

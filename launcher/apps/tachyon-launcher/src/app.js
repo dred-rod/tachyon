@@ -181,6 +181,22 @@ const SCHEMA = {
       { key: 'xess_fg', label: 'XeSS Frame Generation', type: 'select', def: 'off', opts: [['off','Выкл'],['2','2×'],['3','3×'],['4','4×']] },
       { key: 'reflex', label: 'NVIDIA Reflex', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['boost','Boost'],['off','Выкл']] },
     ]},
+    { section: 'Тени', items: [
+      { key: 'tiled_shadows', label: 'Тайловые тени', type: 'select', def: 'default', opts: [['default','Авто'],['stripped','Упрощённые'],['pairs','Парные'],['all','Все']] },
+      { key: 'hair_tile_shadows', label: 'Тени волос', type: 'switch', on: 'on', off: 'off' },
+    ]},
+    { section: 'Детализация', items: [
+      { key: 'texture_detail', label: 'Качество текстур', type: 'select', def: 'full', opts: [['full','Полная'],['1 level down','-1 уровень'],['2 levels down','-2 уровня']] },
+      { key: 'aniso_16', label: 'Анизотропная фильтрация 16×', type: 'switch', on: 'on', off: 'off' },
+      { key: 'view_distance', label: 'Дальность прорисовки', type: 'select', def: '1.00', opts: [['0.75','0.75×'],['0.85','0.85×'],['1.00','1.00×'],['1.15','1.15×'],['1.25','1.25×']] },
+      { key: 'crowd_density', label: 'Плотность пешеходов', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
+      { key: 'traffic_density', label: 'Плотность транспорта', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
+    ]},
+    { section: 'Эффекты', items: [
+      { key: 'depth_of_field', label: 'Глубина резкости', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
+      { key: 'vignette', label: 'Виньетка', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
+      { key: 'aim_vignette', label: 'Виньетка при прицеливании', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
+    ]},
     { section: 'Frame Warp (Reflex 2)', experimental: true, items: [
       { key: 'frame_warp', label: 'Reflex 2 Frame Warp', type: 'switch', on: 'on', off: 'off' },
       { key: 'frame_warp_reach', label: 'Угол Frame Warp', type: 'select', def: '2.0', opts: [['0.5','0.5°'],['1.0','1.0°'],['1.5','1.5°'],['2.0','2.0°'],['2.5','2.5°'],['3.0','3.0°'],['3.5','3.5°'],['4.0','4.0°']] },
@@ -200,22 +216,6 @@ const SCHEMA = {
     { section: 'Трассировка лучей', experimental: true, items: [
       { key: 'rt_experimental', label: 'Экспериментальный RT', type: 'switch', on: 'on', off: 'off' },
       { key: 'rt_ultra', label: 'Трассировка лучей (RT Ultra)', type: 'select', def: 'off', opts: [['off','Стандарт'],['auto','Авто'],['crisp','Чёткий'],['max','Макс'],['raw','Исходный']] },
-    ]},
-    { section: 'Тени', items: [
-      { key: 'tiled_shadows', label: 'Тайловые тени', type: 'select', def: 'default', opts: [['default','Авто'],['stripped','Упрощённые'],['pairs','Парные'],['all','Все']] },
-      { key: 'hair_tile_shadows', label: 'Тени волос', type: 'switch', on: 'on', off: 'off' },
-    ]},
-    { section: 'Детализация', items: [
-      { key: 'texture_detail', label: 'Качество текстур', type: 'select', def: 'full', opts: [['full','Полная'],['1 level down','-1 уровень'],['2 levels down','-2 уровня']] },
-      { key: 'aniso_16', label: 'Анизотропная фильтрация 16×', type: 'switch', on: 'on', off: 'off' },
-      { key: 'view_distance', label: 'Дальность прорисовки', type: 'select', def: '1.00', opts: [['0.75','0.75×'],['0.85','0.85×'],['1.00','1.00×'],['1.15','1.15×'],['1.25','1.25×']] },
-      { key: 'crowd_density', label: 'Плотность пешеходов', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
-      { key: 'traffic_density', label: 'Плотность транспорта', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
-    ]},
-    { section: 'Эффекты', items: [
-      { key: 'depth_of_field', label: 'Глубина резкости', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
-      { key: 'vignette', label: 'Виньетка', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
-      { key: 'aim_vignette', label: 'Виньетка при прицеливании', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
     ]},
   ],
   display: [
@@ -3271,13 +3271,18 @@ function buildSetupGuideCard() {
     const s3Desc = prepBusy
       ? (S.prep && S.prep.total > 0 ? `${S.launch_msg} (${S.prep.done}/${S.prep.total})` : S.launch_msg)
       : T('setupStep3Desc');
-    list.appendChild(makeStep(
+    const li = makeStep(
       3,
       (S.game_exe_ok && missingRt === 0) ? 'now' : 'later',
       T('setupStep3Title'),
       s3Desc,
       [b3]
-    ));
+    );
+    if (prepBusy) {
+      const sm = li.querySelector('.step-copy small');
+      if (sm) sm.id = 'prep-step3-stat';
+    }
+    list.appendChild(li);
   }
 
   if (list.children.length === 0) return null;
@@ -3329,6 +3334,12 @@ function renderContent() {
 
   function isItemDisabled(item) {
     if (item.key.startsWith('neural_rendering_') && (S.options.neural_rendering || 'off') !== 'on') {
+      return true;
+    }
+    if (item.key === 'frame_warp_reach' && (S.options.frame_warp || 'off') !== 'on') {
+      return true;
+    }
+    if (item.key === 'rt_ultra' && (S.options.rt_experimental || 'off') !== 'on') {
       return true;
     }
     return false;
@@ -3732,15 +3743,17 @@ function renderContent() {
       left.append(h1, sub);
       const recheckBtn = document.createElement('button');
       recheckBtn.className = 'btn-sec';
+      const sysBusy = S.launch_state === 'checking' || S.launch_state === 'running';
       if (S.rt_verifying || S.updateChecking) {
         recheckBtn.textContent = L('Проверка…', 'Checking…');
         recheckBtn.disabled = true;
-      } else if (S.rt_verify_done) {
-        recheckBtn.textContent = `✓ ${L('Проверено', 'Checked')}`;
+      } else if (S.rt_verify_done && !sysBusy) {
+        recheckBtn.textContent = L('Проверено', 'Checked');
         recheckBtn.style.borderColor = 'rgba(61,220,151,.55)';
         recheckBtn.style.color = '#6ef0b4';
       } else {
         recheckBtn.textContent = L('Перепроверить всё', 'Recheck all');
+        recheckBtn.disabled = sysBusy;
       }
       recheckBtn.onclick = () => {
         S.rt_verifying = true;
@@ -4047,7 +4060,7 @@ function renderContent() {
     } else if (S.rt_verify_done) {
       const reqRt = S.runtimes.filter(r => isRuntimeRequired(r.id));
       const okRt = reqRt.filter(r => r.status === 'Verified').length;
-      btnVerify.textContent = `✓ ${L('Проверено', 'Checked')} (${okRt}/${reqRt.length})`;
+      btnVerify.textContent = `${L('Проверено', 'Checked')} (${okRt}/${reqRt.length})`;
       btnVerify.style.borderColor = 'rgba(61,220,151,.55)';
       btnVerify.style.color = '#6ef0b4';
       btnVerify.disabled = !!S.rt_busy;
@@ -4586,7 +4599,7 @@ window.__onRuntimes = list => {
     clearTimeout(S._rtVerifyTimer);
     S._rtVerifyTimer = setTimeout(() => {
       S.rt_verify_done = false;
-      if (S.tab === 'system' && S.sysSubtab === 'runtimes') renderContent();
+      if (S.tab === 'system') renderContent();
     }, 2500);
   }
   renderTabs();
@@ -4650,18 +4663,18 @@ window.__onShadersDone = data => {
 };
 window.__onPrepStats = stats => {
   S.prep = stats;
+  if (stats && stats.stage === 'translate') S.launch_msg = L('Трансляция шейдеров…', 'Translating shaders…');
+  else if (stats && stats.stage === 'shaders') S.launch_msg = L('Компиляция шейдеров…', 'Compiling shaders…');
   const pct = stats && stats.total > 0 ? Math.min(100, Math.round(stats.done * 100 / stats.total)) : 0;
+  const text = stats && stats.total > 0 ? `${S.launch_msg} · ${stats.done} / ${stats.total} (${pct}%)` : S.launch_msg;
   const statEl = document.getElementById('prep-inline-stat');
+  const step3El = document.getElementById('prep-step3-stat');
   const fillEl = document.getElementById('prep-inline-fill');
-  if (statEl) {
-    statEl.textContent = stats && stats.total > 0 ? `${S.launch_msg} · ${stats.done} / ${stats.total} (${pct}%)` : S.launch_msg;
-  }
-  if (fillEl && stats && stats.total > 0) {
-    fillEl.style.width = `${pct}%`;
-  }
+  if (statEl) statEl.textContent = text;
+  if (step3El) step3El.textContent = stats && stats.total > 0 ? `${S.launch_msg} (${stats.done}/${stats.total})` : S.launch_msg;
+  if (fillEl && stats && stats.total > 0) fillEl.style.width = `${pct}%`;
   const st = document.getElementById('status-text');
   if (st) st.textContent = formatStatusText();
-  if (!statEl && (S.tab === 'system' || S.tab === 'settings')) renderContent();
 };
 
 document.getElementById('win-min').onclick = () => sendIpc({ cmd: 'minimize' });

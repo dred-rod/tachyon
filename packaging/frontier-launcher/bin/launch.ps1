@@ -1165,8 +1165,26 @@ $env:LARP_HAIR_TILE_SHADOWS = $(if ($opt['hair_tile_shadows'] -eq 'off') { '0' }
 if (-not $env:LARP_TEXTURE_BIAS) {
     $env:LARP_TEXTURE_BIAS = if ($opt['texture_bias'] -and $opt['texture_bias'] -ne 'auto') { $opt['texture_bias'] } else { 'auto' }
 }
-if ($opt['language'] -and $opt['language'] -ne 'auto' -and -not $env:LARP_LANGUAGE) {
-    $env:LARP_LANGUAGE = $opt['language']
+if (-not $env:LARP_LANGUAGE) {
+    if ($opt['language'] -and $opt['language'] -ne 'auto') {
+        $env:LARP_LANGUAGE = $opt['language']
+    } elseif ($opt['launcher_language'] -and $opt['launcher_language'] -ne 'auto') {
+        $env:LARP_LANGUAGE = $opt['launcher_language']
+    }
+}
+if (-not $env:LARP_GAME_LANGUAGE) {
+    $gl = if ($opt['language'] -and $opt['language'] -ne 'auto') {
+        $opt['language']
+    } elseif ($opt['launcher_language'] -and $opt['launcher_language'] -ne 'auto') {
+        $opt['launcher_language']
+    } else { '' }
+    if ($gl) {
+        $localeMap = @{
+            en = 'en-US'; ru = 'ru-RU'; de = 'de-DE'; es = 'es-ES'; fr = 'fr-FR'
+            pl = 'pl-PL'; 'pt-BR' = 'pt-BR'; tr = 'tr-TR'; 'zh-CN' = 'zh-CN'; 'zh-TW' = 'zh-TW'
+        }
+        $env:LARP_GAME_LANGUAGE = if ($localeMap.ContainsKey($gl)) { $localeMap[$gl] } else { $gl }
+    }
 }
 if ($opt['hide_pipeline_banner'] -eq 'on' -and -not $env:LARP_HIDE_SHADER_PROGRESS) {
     $env:LARP_HIDE_SHADER_PROGRESS = '1'

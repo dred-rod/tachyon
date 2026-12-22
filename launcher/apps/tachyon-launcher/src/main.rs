@@ -790,12 +790,18 @@ fn list_saves(root: &Path) -> SavesInfo {
     }
 }
 
-fn list_mods(root: &Path) -> Vec<ModEntry> {
-    let mods_dir = root.join("mods");
-    let Ok(entries) = fs::read_dir(&mods_dir) else {
-        return Vec::new();
+fn extra_mods_dir(root: &Path) -> Option<PathBuf> {
+    read_options(&root.join("options.ini"))
+        .get("extra_mods_dir")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+}
+
+fn scan_mods_dir(dir: &Path, out: &mut Vec<ModEntry>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
     };
-    let mut out = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         if name.starts_with('.') {
@@ -810,6 +816,9 @@ fn list_mods(root: &Path) -> Vec<ModEntry> {
         } else {
             entry.metadata().map_or(0, |m| m.len())
         };
+        if out.iter().any(|m| m.name.eq_ignore_ascii_case(&name)) {
+            continue;
+        }
         out.push(ModEntry {
             name,
             display_name,
@@ -817,6 +826,17 @@ fn list_mods(root: &Path) -> Vec<ModEntry> {
             is_dir,
             size_kb: (bytes + 1023) / 1024,
         });
+    }
+}
+
+fn list_mods(root: &Path) -> Vec<ModEntry> {
+    let mut out = Vec::new();
+    let mods_dir = root.join("mods");
+    scan_mods_dir(&mods_dir, &mut out);
+    if let Some(extra) = extra_mods_dir(root) {
+        if !extra.eq(&mods_dir) {
+            scan_mods_dir(&extra, &mut out);
+        }
     }
     out.sort_by(|a, b| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()));
     out
@@ -1840,13 +1860,20 @@ fn main() -> anyhow::Result<()> {
                 }
                 IpcCmd::ToggleMod { name } => {
                     let mods_dir = root_ipc.join("mods");
-                    let cur = mods_dir.join(&name);
+                    let target_dir = if mods_dir.join(&name).exists() {
+                        mods_dir
+                    } else if let Some(extra) = extra_mods_dir(&root_ipc).filter(|d| d.join(&name).exists()) {
+                        extra
+                    } else {
+                        mods_dir
+                    };
+                    let cur = target_dir.join(&name);
                     let next_name = if let Some(base) = name.strip_suffix(".disabled") {
                         base.to_string()
                     } else {
                         format!("{name}.disabled")
                     };
-                    let _ = fs::rename(&cur, mods_dir.join(next_name));
+                    let _ = fs::rename(&cur, target_dir.join(next_name));
                     let mods = list_mods(&root_ipc);
                     if let Ok(json) = serde_json::to_string(&mods) {
                         send_js(&proxy_ipc, format!("window.__onMods({json})"));
@@ -1862,6 +1889,10 @@ fn main() -> anyhow::Result<()> {
                     if clear {
                         let _ = write_option(&root_ipc.join("options.ini"), "extra_mods_dir", "");
                         send_js(&proxy_ipc, "window.__onExtraModsDir('')".to_string());
+                        let mods = list_mods(&root_ipc);
+                        if let Ok(json) = serde_json::to_string(&mods) {
+                            send_js(&proxy_ipc, format!("window.__onMods({json})"));
+                        }
                     } else {
                         let root_em = root_ipc.clone();
                         let proxy_em = proxy_ipc.clone();
@@ -1874,6 +1905,10 @@ fn main() -> anyhow::Result<()> {
                                 let _ = write_option(&root_em.join("options.ini"), "extra_mods_dir", &val);
                                 if let Ok(json) = serde_json::to_string(&val) {
                                     send_js(&proxy_em, format!("window.__onExtraModsDir({json})"));
+                                }
+                                let mods = list_mods(&root_em);
+                                if let Ok(json) = serde_json::to_string(&mods) {
+                                    send_js(&proxy_em, format!("window.__onMods({json})"));
                                 }
                             }
                         });
@@ -2025,102 +2060,31 @@ fn main() -> anyhow::Result<()> {
                         let opts = read_options(&root_sh.join("options.ini"));
                         let larp_exe = resolve_larp_exe(&root_sh, &opts);
                         let cache_dir = resolve_cache_dir(&root_sh, &opts);
-                        let catalog = cache_dir.join("pipelines").join("created-pipelines.bin");
-                        let ok = if !catalog.is_file() {
-                            let (game_dir, game_ok) = read_game_dir(&root_sh);
-                            if !game_ok || game_dir.is_empty() {
-                                if let Ok(js) = serde_json::to_string("Сначала укажите папку с игрой") {
-                                    send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
-                                }
-                                false
-                            } else {
-                                let _ = fs::create_dir_all(&cache_dir);
-                                send_js(&proxy_sh, "window.__onLaunchState('running', 'Трансляция шейдеров...')".to_string());
-                                let mut cmd = Command::new(&larp_exe);
-                                cmd.current_dir(&root_sh)
-                                    .arg("translate")
-                                    .arg(&game_dir)
-                                    .arg("--pipelines")
-                                    .env("LARP_CACHE_DIR", &cache_dir)
-                                    .env("LARP_PRECOMPILE_PROGRESS", &progress)
-                                    .stdin(Stdio::null())
-                                    .stdout(Stdio::null())
-                                    .stderr(Stdio::piped());
-                                #[cfg(windows)]
-                                cmd.creation_flags(0x0800_0000);
-                                match cmd.spawn() {
-                                    Ok(mut child) => {
-                                        *pid_sh.lock().unwrap() = Some(child.id());
-                                        let res_tr = loop {
-                                            if let Ok(raw) = fs::read_to_string(&progress) {
-                                                let cols: Vec<&str> = raw.trim().split('\t').collect();
-                                                let done: u64 = cols.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
-                                                let total: u64 = cols.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
-                                                let cached: u64 = cols.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
-                                                let pipes: u64 = cols.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
-                                                send_js(
-                                                    &proxy_sh,
-                                                    format!(
-                                                        "window.__onPrepStats({{\"stage\":\"translate\",\"done\":{done},\"total\":{total},\"cached\":{cached},\"pipelines\":{pipes}}})"
-                                                    ),
-                                                );
-                                            }
-                                            if let Ok(Some(st)) = child.try_wait() {
-                                                if !st.success() {
-                                                    if stop_sh.load(std::sync::atomic::Ordering::SeqCst) {
-                                                        send_js(&proxy_sh, "window.__onLaunchState('idle', 'Остановлено')".to_string());
-                                                        break false;
-                                                    }
-                                                    let mut err_buf = String::new();
-                                                    if let Some(mut se) = child.stderr.take() {
-                                                        use std::io::Read;
-                                                        let _ = se.read_to_string(&mut err_buf);
-                                                    }
-                                                    let err_tail = err_buf
-                                                        .lines()
-                                                        .rfind(|l| l.contains("Error:") || l.contains("error"))
-                                                        .map(|l| l.trim().to_string());
-                                                    let msg = err_tail.unwrap_or_else(|| {
-                                                        let code = st.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
-                                                        format!("Translate завершился с кодом {code}")
-                                                    });
-                                                    if let Ok(js) = serde_json::to_string(&msg) {
-                                                        send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
-                                                    }
-                                                    break false;
-                                                }
-                                                break true;
-                                            }
-                                            thread::sleep(Duration::from_millis(250));
-                                        };
-                                        *pid_sh.lock().unwrap() = None;
-                                        res_tr
-                                    }
-                                    Err(e) => {
-                                        if let Ok(js) = serde_json::to_string(&format!("Ошибка translate: {e}")) {
-                                            send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
-                                        }
-                                        false
-                                    }
-                                }
+                        let (game_dir, game_ok) = read_game_dir(&root_sh);
+                        let ok = if !game_ok || game_dir.is_empty() {
+                            if let Ok(js) = serde_json::to_string("Сначала укажите папку с игрой") {
+                                send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
                             }
+                            false
                         } else {
+                            let _ = fs::create_dir_all(&cache_dir);
+                            send_js(&proxy_sh, "window.__onLaunchState('running', 'Трансляция шейдеров...')".to_string());
                             let mut cmd = Command::new(&larp_exe);
                             cmd.current_dir(&root_sh)
-                                .arg("precompile")
-                                .arg("--cache-dir")
-                                .arg(&cache_dir)
+                                .arg("translate")
+                                .arg(&game_dir)
+                                .arg("--pipelines")
+                                .env("LARP_CACHE_DIR", &cache_dir)
                                 .env("LARP_PRECOMPILE_PROGRESS", &progress)
                                 .stdin(Stdio::null())
                                 .stdout(Stdio::null())
-                                .stderr(Stdio::null());
+                                .stderr(Stdio::piped());
                             #[cfg(windows)]
                             cmd.creation_flags(0x0800_0000);
-
                             match cmd.spawn() {
                                 Ok(mut child) => {
                                     *pid_sh.lock().unwrap() = Some(child.id());
-                                    let res_pc = loop {
+                                    let res_tr = loop {
                                         if let Ok(raw) = fs::read_to_string(&progress) {
                                             let cols: Vec<&str> = raw.trim().split('\t').collect();
                                             let done: u64 = cols.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -2130,7 +2094,7 @@ fn main() -> anyhow::Result<()> {
                                             send_js(
                                                 &proxy_sh,
                                                 format!(
-                                                    "window.__onPrepStats({{\"stage\":\"shaders\",\"done\":{done},\"total\":{total},\"cached\":{cached},\"pipelines\":{pipes}}})"
+                                                    "window.__onPrepStats({{\"stage\":\"translate\",\"done\":{done},\"total\":{total},\"cached\":{cached},\"pipelines\":{pipes}}})"
                                                 ),
                                             );
                                         }
@@ -2140,8 +2104,20 @@ fn main() -> anyhow::Result<()> {
                                                     send_js(&proxy_sh, "window.__onLaunchState('idle', 'Остановлено')".to_string());
                                                     break false;
                                                 }
-                                                let code = st.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
-                                                if let Ok(js) = serde_json::to_string(&format!("Precompile завершился с кодом {code}")) {
+                                                let mut err_buf = String::new();
+                                                if let Some(mut se) = child.stderr.take() {
+                                                    use std::io::Read;
+                                                    let _ = se.read_to_string(&mut err_buf);
+                                                }
+                                                let err_tail = err_buf
+                                                    .lines()
+                                                    .rfind(|l| l.contains("Error:") || l.contains("error"))
+                                                    .map(|l| l.trim().to_string());
+                                                let msg = err_tail.unwrap_or_else(|| {
+                                                    let code = st.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
+                                                    format!("Translate завершился с кодом {code}")
+                                                });
+                                                if let Ok(js) = serde_json::to_string(&msg) {
                                                     send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
                                                 }
                                                 break false;
@@ -2151,10 +2127,10 @@ fn main() -> anyhow::Result<()> {
                                         thread::sleep(Duration::from_millis(250));
                                     };
                                     *pid_sh.lock().unwrap() = None;
-                                    res_pc
+                                    res_tr
                                 }
                                 Err(e) => {
-                                    if let Ok(js) = serde_json::to_string(&format!("Ошибка precompile: {e}")) {
+                                    if let Ok(js) = serde_json::to_string(&format!("Ошибка translate: {e}")) {
                                         send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
                                     }
                                     false

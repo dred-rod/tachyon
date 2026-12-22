@@ -475,6 +475,15 @@ fn parent(args: &Args, pipelines: &Path, shaders: &Path) -> Result<()> {
     let warm = held.compiled(&plan).map_err(anyhow::Error::msg)?;
     let pending: Vec<usize> = (0..plan.records.len()).filter(|&at| !warm[at]).collect();
     let skipped_warm = plan.records.len() - pending.len();
+    let progress_path = std::env::var_os("LARP_PRECOMPILE_PROGRESS").map(PathBuf::from);
+    if let Some(ref p) = progress_path {
+        let line = if pending.is_empty() {
+            format!("precompile\t{skipped_warm}\t{skipped_warm}\t{skipped_warm}\t0\n")
+        } else {
+            format!("precompile\t0\t{}\t{skipped_warm}\t0\n", pending.len())
+        };
+        let _ = std::fs::write(p, line);
+    }
     println!(
         "precompile: {} recipes listed, {} chosen, {} already compiled, {} to compile, {} without shaders",
         plan.listed,
@@ -543,8 +552,15 @@ fn parent(args: &Args, pipelines: &Path, shaders: &Path) -> Result<()> {
     let compiling = Instant::now();
     let finished = AtomicBool::new(false);
     let outcomes: Vec<Result<ShardOutcome>> = std::thread::scope(|scope| {
-        let printer =
-            scope.spawn(|| print_progress(&context.counters, pending.len(), &finished, compiling));
+        let printer = scope.spawn(|| {
+            print_progress(
+                &context.counters,
+                pending.len(),
+                &finished,
+                compiling,
+                progress_path.as_deref(),
+            )
+        });
         let handles: Vec<_> = bins
             .into_iter()
             .enumerate()
@@ -685,15 +701,33 @@ fn print_summary(compiled: usize, made: usize, skipped_warm: usize, faulty: usiz
     );
 }
 
-fn print_progress(counters: &Counters, total: usize, finished: &AtomicBool, began: Instant) {
+fn print_progress(
+    counters: &Counters,
+    total: usize,
+    finished: &AtomicBool,
+    began: Instant,
+    progress_path: Option<&Path>,
+) {
     let mut last = Instant::now();
+    let mut last_file = Instant::now();
+    let write_file = |done: usize| {
+        if let Some(p) = progress_path {
+            let made = counters.made.load(Ordering::Relaxed);
+            let faulty = counters.faulty.load(Ordering::Relaxed);
+            let _ = std::fs::write(p, format!("precompile\t{done}\t{total}\t{made}\t{faulty}\n"));
+        }
+    };
     while !finished.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(100));
+        let done = counters.done.load(Ordering::Relaxed);
+        if last_file.elapsed() >= Duration::from_millis(250) {
+            last_file = Instant::now();
+            write_file(done);
+        }
         if last.elapsed() < PROGRESS_EVERY {
             continue;
         }
         last = Instant::now();
-        let done = counters.done.load(Ordering::Relaxed);
         println!(
             "precompile: {done}/{total} compiled, {} made, {} faulty, {:.1}/s",
             counters.made.load(Ordering::Relaxed),
@@ -701,6 +735,7 @@ fn print_progress(counters: &Counters, total: usize, finished: &AtomicBool, bega
             done as f64 / began.elapsed().as_secs_f64().max(1e-3)
         );
     }
+    write_file(counters.done.load(Ordering::Relaxed));
 }
 
 fn run_id() -> String {

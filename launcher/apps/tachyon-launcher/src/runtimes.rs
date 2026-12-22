@@ -404,8 +404,14 @@ fn find_in_subdirs(dir: &Path, leaf: &std::ffi::OsStr, sha256: &str, depth: usiz
                 return Some(p);
             }
         } else if p.is_dir() {
-            if let Some(found) = find_in_subdirs(&p, leaf, sha256, depth - 1) {
-                return Some(found);
+            let skip = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| matches!(n, ".git" | "target" | "node_modules" | "cache" | "logs"));
+            if !skip {
+                if let Some(found) = find_in_subdirs(&p, leaf, sha256, depth - 1) {
+                    return Some(found);
+                }
             }
         }
     }
@@ -439,7 +445,7 @@ fn find_matching_member(extra_dirs: &[std::path::PathBuf], folder: &str, m: &Mem
             }
         }
         if let Some(l) = leaf {
-            if let Some(found) = find_in_subdirs(dir, l, m.sha256, 4) {
+            if let Some(found) = find_in_subdirs(dir, l, m.sha256, 6) {
                 return Some(found);
             }
         }

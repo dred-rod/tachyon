@@ -391,6 +391,11 @@ pub(crate) fn host_shader(container: &[u8]) -> Result<Translation, String> {
     translation(container, "shader.dxil", translate)
 }
 
+/// Translate (or load from the open shader cache) and store `container` on disk.
+pub fn translate_and_cache(container: &[u8]) -> Result<HostShader, String> {
+    host_shader(container).map(|(shader, _)| shader)
+}
+
 /// The quad mask variant of a pixel program's translation
 /// (`larp_shader::emit::translate_quad_masked`), from the cache when there
 /// is one: an entry of its own, beside the program's translation.

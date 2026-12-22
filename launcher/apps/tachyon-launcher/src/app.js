@@ -33,6 +33,10 @@ const UI_LOC = {
     supportBtn: 'Поддержать', supportTitle: 'Поддержать разработку', supportSoon: 'Если проект оказался полезен, вы можете поддержать развитие и дальнейшие обновления Tachyon:', supportClose: 'Закрыть', supportCopied: 'Скопировано', defBadge: 'по умолч.',
     updTitle: 'Обновление Tachyon', updBtn: 'Обновить', updCancel: 'Отмена', updRecheck: 'Проверить', updDownloading: 'Скачивание обновления…', updInstalling: 'Распаковка и установка…', updRestarting: 'Перезапуск лаунчера…', updNoNotes: 'Описание изменений не указано.',
     chgBtn: 'История изменений', chgTitle: 'История изменений', chgLoading: 'Загрузка истории изменений…', chgEmpty: 'Опубликованных релизов пока нет.',
+    setupTitle: 'Пошаговая настройка перед запуском', setupSub: 'Выполните шаги ниже, чтобы подготовить Tachyon к игре.',
+    setupStep1Title: 'Укажите папку с игрой', setupStep1Desc: 'Выберите папку, где установлен исполняемый файл игры.',
+    setupStep2Title: 'Установите компоненты (Runtimes)', setupStep2Desc: 'Скачайте и проверьте необходимые библиотеки', setupStep2Done: 'Все необходимые компоненты проверены.',
+    setupStep3Title: 'Подготовьте шейдеры (рекомендуется)', setupStep3Desc: 'Предварительная компиляция уменьшает рывки в новых местах.',
   },
   en: {
     sys: 'System', preset: 'Preset', game: 'Game', ready: 'Ready to play', readyPlay: 'Ready to play', setupNeeded: 'Setup needed',
@@ -55,15 +59,19 @@ const UI_LOC = {
     supportBtn: 'Support', supportTitle: 'Support development', supportSoon: 'If Tachyon helped you, you can support ongoing development and future updates:', supportClose: 'Close', supportCopied: 'Copied', defBadge: 'default',
     updTitle: 'Tachyon Update', updBtn: 'Update', updCancel: 'Cancel', updRecheck: 'Check', updDownloading: 'Downloading update…', updInstalling: 'Extracting and installing…', updRestarting: 'Restarting launcher…', updNoNotes: 'No changelog provided.',
     chgBtn: 'Changelog', chgTitle: 'Changelog', chgLoading: 'Loading changelog…', chgEmpty: 'No published releases yet.',
+    setupTitle: 'First-run setup', setupSub: 'Complete the steps below to get Tachyon ready to play.',
+    setupStep1Title: 'Choose your game folder', setupStep1Desc: 'Select the folder where the game is installed.',
+    setupStep2Title: 'Install required runtimes', setupStep2Desc: 'Download and verify required libraries', setupStep2Done: 'All required runtimes are verified.',
+    setupStep3Title: 'Prepare shaders (recommended)', setupStep3Desc: 'Pre-compiling shaders reduces stutter in new areas.',
   },
-  de: { sys: 'System', preset: 'Voreinstellung', game: 'Spiel', ready: 'Spielbereit', setupNeeded: 'Einrichtung nötig', pickGame: 'Spielordner wählen', playBtn: 'SPIELEN', prepShaders: 'Shader vorbereiten', prepPlay: 'Vorbereiten & spielen', clearCache: 'Cache leeren', qualityPreset: 'Qualitätsvoreinstellung', subGraphics: 'Grafik', subDisplay: 'Anzeige', subControls: 'Steuerung', subInterface: 'Oberfläche', subAdvanced: 'Erweitert', subFolders: 'Ordner', searchSettings: 'Einstellungen suchen...', logsAll: 'Alle', logsErr: 'Fehler', logsWarn: 'Warnungen', refresh: 'Aktualisieren', copy: 'Kopieren', clear: 'Leeren', supportBtn: 'Unterstützen', supportTitle: 'Entwicklung unterstützen', supportSoon: 'Wenn dir Tachyon geholfen hat, kannst du die Weiterentwicklung und künftige Updates unterstützen:', supportClose: 'Schließen', supportCopied: 'Kopiert', defBadge: 'Standard', updTitle: 'Tachyon-Update', updBtn: 'Aktualisieren', updCancel: 'Abbrechen', updRecheck: 'Prüfen', updDownloading: 'Update wird heruntergeladen…', updInstalling: 'Wird entpackt und installiert…', updRestarting: 'Launcher wird neu gestartet…', updNoNotes: 'Keine Änderungsliste angegeben.', chgBtn: 'Verlauf', chgTitle: 'Änderungsverlauf', chgLoading: 'Verlauf wird geladen…', chgEmpty: 'Noch keine Releases veröffentlicht.' },
-  es: { sys: 'Sistema', preset: 'Preajuste', game: 'Juego', ready: 'Listo para jugar', setupNeeded: 'Requiere configuración', pickGame: 'Elegir carpeta del juego', playBtn: 'JUGAR', prepShaders: 'Preparar shaders', prepPlay: 'Preparar y jugar', clearCache: 'Limpiar caché', qualityPreset: 'Preajuste de calidad', subGraphics: 'Gráficos', subDisplay: 'Pantalla', subControls: 'Controles', subInterface: 'Interfaz', subAdvanced: 'Avanzado', subFolders: 'Carpetas', searchSettings: 'Buscar ajustes...', logsAll: 'Todo', logsErr: 'Errores', logsWarn: 'Avisos', refresh: 'Actualizar', copy: 'Copiar', clear: 'Limpiar', supportBtn: 'Apoyar', supportTitle: 'Apoyar el desarrollo', supportSoon: 'Si Tachyon te ha ayudado, puedes apoyar su desarrollo y futuras actualizaciones:', supportClose: 'Cerrar', supportCopied: 'Copiado', defBadge: 'por defecto', updTitle: 'Actualización de Tachyon', updBtn: 'Actualizar', updCancel: 'Cancelar', updRecheck: 'Comprobar', updDownloading: 'Descargando actualización…', updInstalling: 'Extrayendo e instalando…', updRestarting: 'Reiniciando lanzador…', updNoNotes: 'Sin lista de cambios.', chgBtn: 'Historial', chgTitle: 'Historial de cambios', chgLoading: 'Cargando historial…', chgEmpty: 'Aún no hay versiones publicadas.' },
-  fr: { sys: 'Système', preset: 'Préréglage', game: 'Jeu', ready: 'Prêt à jouer', setupNeeded: 'Configuration requise', pickGame: 'Choisir le dossier du jeu', playBtn: 'JOUER', prepShaders: 'Préparer les shaders', prepPlay: 'Préparer et jouer', clearCache: 'Vider le cache', qualityPreset: 'Préréglage qualité', subGraphics: 'Graphismes', subDisplay: 'Affichage', subControls: 'Contrôles', subInterface: 'Interface', subAdvanced: 'Avancé', subFolders: 'Dossiers', searchSettings: 'Rechercher...', logsAll: 'Tout', logsErr: 'Erreurs', logsWarn: 'Avertissements', refresh: 'Actualiser', copy: 'Copier', clear: 'Effacer', supportBtn: 'Soutenir', supportTitle: 'Soutenir le projet', supportSoon: 'Si Tachyon vous a aidé, vous pouvez soutenir son développement et les futures mises à jour :', supportClose: 'Fermer', supportCopied: 'Copié', defBadge: 'défaut', updTitle: 'Mise à jour Tachyon', updBtn: 'Mettre à jour', updCancel: 'Annuler', updRecheck: 'Vérifier', updDownloading: 'Téléchargement…', updInstalling: 'Extraction et installation…', updRestarting: 'Redémarrage du lanceur…', updNoNotes: 'Aucune note de version.', chgBtn: 'Historique', chgTitle: 'Historique des versions', chgLoading: 'Chargement…', chgEmpty: 'Aucune version publiée.' },
-  pl: { sys: 'System', preset: 'Profil', game: 'Gra', ready: 'Gotowe do gry', setupNeeded: 'Wymagana konfiguracja', pickGame: 'Wybierz folder gry', playBtn: 'GRAJ', prepShaders: 'Przygotuj shadery', prepPlay: 'Przygotuj i graj', clearCache: 'Wyczyść pamięć', qualityPreset: 'Profil jakości', subGraphics: 'Grafika', subDisplay: 'Ekran', subControls: 'Sterowanie', subInterface: 'Interfejs', subAdvanced: 'Zaawansowane', subFolders: 'Foldery', searchSettings: 'Szukaj ustawień...', logsAll: 'Wszystko', logsErr: 'Błędy', logsWarn: 'Ostrzeżenia', refresh: 'Odśwież', copy: 'Kopiuj', clear: 'Wyczyść', supportBtn: 'Wesprzyj', supportTitle: 'Wesprzyj rozwój', supportSoon: 'Jeśli Tachyon Ci pomógł, możesz wesprzeć dalszy rozwój i kolejne aktualizacje:', supportClose: 'Zamknij', supportCopied: 'Skopiowano', defBadge: 'domyślny', updTitle: 'Aktualizacja Tachyon', updBtn: 'Aktualizuj', updCancel: 'Anuluj', updRecheck: 'Sprawdź', updDownloading: 'Pobieranie aktualizacji…', updInstalling: 'Rozpakowywanie i instalacja…', updRestarting: 'Ponowne uruchamianie…', updNoNotes: 'Brak opisu zmian.', chgBtn: 'Historia zmian', chgTitle: 'Historia zmian', chgLoading: 'Ładowanie historii…', chgEmpty: 'Brak opublikowanych wydań.' },
-  'pt-BR': { sys: 'Sistema', preset: 'Predefinição', game: 'Jogo', ready: 'Pronto para jogar', setupNeeded: 'Configuração necessária', pickGame: 'Selecionar pasta do jogo', playBtn: 'JOGAR', prepShaders: 'Preparar shaders', prepPlay: 'Preparar e jogar', clearCache: 'Limpar cache', qualityPreset: 'Predefinição de qualidade', subGraphics: 'Gráficos', subDisplay: 'Tela', subControls: 'Controles', subInterface: 'Interface', subAdvanced: 'Avançado', subFolders: 'Pastas', searchSettings: 'Buscar ajustes...', logsAll: 'Tudo', logsErr: 'Erros', logsWarn: 'Avisos', refresh: 'Atualizar', copy: 'Copiar', clear: 'Limpar', supportBtn: 'Apoiar', supportTitle: 'Apoiar o projeto', supportSoon: 'Se o Tachyon ajudou você, é possível apoiar o desenvolvimento e futuras atualizações:', supportClose: 'Fechar', supportCopied: 'Copiado', defBadge: 'padrão', updTitle: 'Atualização do Tachyon', updBtn: 'Atualizar', updCancel: 'Cancelar', updRecheck: 'Verificar', updDownloading: 'Baixando atualização…', updInstalling: 'Extraindo e instalando…', updRestarting: 'Reiniciando lançador…', updNoNotes: 'Nenhuma nota de versão.', chgBtn: 'Histórico', chgTitle: 'Histórico de versões', chgLoading: 'Carregando histórico…', chgEmpty: 'Nenhum lançamento publicado ainda.' },
-  tr: { sys: 'Sistem', preset: 'Ön ayar', game: 'Oyun', ready: 'Oynamaya hazır', setupNeeded: 'Kurulum gerekli', pickGame: 'Oyun klasörünü seç', playBtn: 'OYNA', prepShaders: 'Gölgelendiricileri hazırla', prepPlay: 'Hazırla ve oyna', clearCache: 'Önbelleği temizle', qualityPreset: 'Kalite ön ayarı', subGraphics: 'Grafik', subDisplay: 'Ekran', subControls: 'Kontroller', subInterface: 'Arayüz', subAdvanced: 'Gelişmiş', subFolders: 'Klasörler', searchSettings: 'Ayar ara...', logsAll: 'Tümü', logsErr: 'Hatalar', logsWarn: 'Uyarılar', refresh: 'Yenile', copy: 'Kopyala', clear: 'Temizle', supportBtn: 'Destekle', supportTitle: 'Geliştirmeyi destekle', supportSoon: 'Tachyon işinize yaradıysa geliştirilmesini ve yeni güncellemeleri destekleyebilirsiniz:', supportClose: 'Kapat', supportCopied: 'Kopyalandı', defBadge: 'varsayılan', updTitle: 'Tachyon Güncellemesi', updBtn: 'Güncelle', updCancel: 'İptal', updRecheck: 'Kontrol et', updDownloading: 'Güncelleme indiriliyor…', updInstalling: 'Çıkarılıyor ve kuruluyor…', updRestarting: 'Başlatıcı yeniden başlatılıyor…', updNoNotes: 'Değişiklik notu yok.', chgBtn: 'Değişiklik geçmişi', chgTitle: 'Değişiklik geçmişi', chgLoading: 'Geçmiş yükleniyor…', chgEmpty: 'Henüz yayınlanan sürüm yok.' },
-  'zh-CN': { sys: '系统', preset: '预设', game: '游戏', ready: '准备就绪', setupNeeded: '需要设置', pickGame: '选择游戏文件夹', playBtn: '开始游戏', prepShaders: '预编译着色器', prepPlay: '准备并开始', clearCache: '清除缓存', qualityPreset: '画质预设', subGraphics: '图形', subDisplay: '显示', subControls: '控制', subInterface: '界面', subAdvanced: '高级', subFolders: '文件夹', searchSettings: '搜索设置...', logsAll: '全部', logsErr: '错误', logsWarn: '警告', refresh: '刷新', copy: '复制', clear: '清空', supportBtn: '支持作者', supportTitle: '支持开发', supportSoon: '如果 Tachyon 对您有帮助，欢迎支持项目开发与后续更新：', supportClose: '关闭', supportCopied: '已复制', defBadge: '默认', updTitle: 'Tachyon 更新', updBtn: '更新', updCancel: '取消', updRecheck: '检查更新', updDownloading: '正在下载更新…', updInstalling: '正在解压并安装…', updRestarting: '正在重启启动器…', updNoNotes: '暂无更新日志。', chgBtn: '更新历史', chgTitle: '更新历史', chgLoading: '正在加载更新历史…', chgEmpty: '暂无已发布版本。' },
-  'zh-TW': { sys: '系統', preset: '預設', game: '遊戲', ready: '準備就緒', setupNeeded: '需要設定', pickGame: '選擇遊戲資料夾', playBtn: '開始遊戲', prepShaders: '預編譯著色器', prepPlay: '準備並開始', clearCache: '清除快取', qualityPreset: '畫質預設', subGraphics: '圖形', subDisplay: '顯示', subControls: '控制', subInterface: '介面', subAdvanced: '進階', subFolders: '資料夾', searchSettings: '搜尋設定...', logsAll: '全部', logsErr: '錯誤', logsWarn: '警告', refresh: '重新整理', copy: '複製', clear: '清除', supportBtn: '支持作者', supportTitle: '支持開發', supportSoon: '如果 Tachyon 對您有幫助，歡迎支持專案開發與後續更新：', supportClose: '關閉', supportCopied: '已複製', defBadge: '預設', updTitle: 'Tachyon 更新', updBtn: '更新', updCancel: '取消', updRecheck: '檢查更新', updDownloading: '正在下載更新…', updInstalling: '正在解壓並安裝…', updRestarting: '正在重新啟動啟動器…', updNoNotes: '暫無更新日誌。', chgBtn: '更新歷史', chgTitle: '更新歷史', chgLoading: '正在載入更新歷史…', chgEmpty: '尚無已發佈版本。' },
+  de: { sys: 'System', preset: 'Voreinstellung', game: 'Spiel', ready: 'Spielbereit', setupNeeded: 'Einrichtung nötig', pickGame: 'Spielordner wählen', setupTitle: 'Ersteinrichtung', setupSub: 'Führen Sie die folgenden Schritte aus, um Tachyon spielbereit zu machen.', setupStep1Title: 'Spielordner wählen', setupStep1Desc: 'Wählen Sie den Ordner, in dem das Spiel installiert ist.', setupStep2Title: 'Runtimes installieren', setupStep2Desc: 'Erforderliche Bibliotheken herunterladen und prüfen', setupStep2Done: 'Alle erforderlichen Runtimes sind geprüft.', setupStep3Title: 'Shader vorbereiten (empfohlen)', setupStep3Desc: 'Vorab-Kompilierung reduziert Ruckler in neuen Bereichen.', playBtn: 'SPIELEN', prepShaders: 'Shader vorbereiten', prepPlay: 'Vorbereiten & spielen', clearCache: 'Cache leeren', qualityPreset: 'Qualitätsvoreinstellung', subGraphics: 'Grafik', subDisplay: 'Anzeige', subControls: 'Steuerung', subInterface: 'Oberfläche', subAdvanced: 'Erweitert', subFolders: 'Ordner', searchSettings: 'Einstellungen suchen...', logsAll: 'Alle', logsErr: 'Fehler', logsWarn: 'Warnungen', refresh: 'Aktualisieren', copy: 'Kopieren', clear: 'Leeren', supportBtn: 'Unterstützen', supportTitle: 'Entwicklung unterstützen', supportSoon: 'Wenn dir Tachyon geholfen hat, kannst du die Weiterentwicklung und künftige Updates unterstützen:', supportClose: 'Schließen', supportCopied: 'Kopiert', defBadge: 'Standard', updTitle: 'Tachyon-Update', updBtn: 'Aktualisieren', updCancel: 'Abbrechen', updRecheck: 'Prüfen', updDownloading: 'Update wird heruntergeladen…', updInstalling: 'Wird entpackt und installiert…', updRestarting: 'Launcher wird neu gestartet…', updNoNotes: 'Keine Änderungsliste angegeben.', chgBtn: 'Verlauf', chgTitle: 'Änderungsverlauf', chgLoading: 'Verlauf wird geladen…', chgEmpty: 'Noch keine Releases veröffentlicht.' },
+  es: { sys: 'Sistema', preset: 'Preajuste', game: 'Juego', ready: 'Listo para jugar', setupNeeded: 'Requiere configuración', pickGame: 'Elegir carpeta del juego', setupTitle: 'Configuración inicial', setupSub: 'Completa los pasos siguientes para preparar Tachyon.', setupStep1Title: 'Elige la carpeta del juego', setupStep1Desc: 'Selecciona la carpeta donde está instalado el juego.', setupStep2Title: 'Instala los componentes', setupStep2Desc: 'Descarga y verifica las bibliotecas necesarias', setupStep2Done: 'Todos los componentes están verificados.', setupStep3Title: 'Prepara los shaders (recomendado)', setupStep3Desc: 'Compilar shaders por adelantado reduce tirones.', playBtn: 'JUGAR', prepShaders: 'Preparar shaders', prepPlay: 'Preparar y jugar', clearCache: 'Limpiar caché', qualityPreset: 'Preajuste de calidad', subGraphics: 'Gráficos', subDisplay: 'Pantalla', subControls: 'Controles', subInterface: 'Interfaz', subAdvanced: 'Avanzado', subFolders: 'Carpetas', searchSettings: 'Buscar ajustes...', logsAll: 'Todo', logsErr: 'Errores', logsWarn: 'Avisos', refresh: 'Actualizar', copy: 'Copiar', clear: 'Limpiar', supportBtn: 'Apoyar', supportTitle: 'Apoyar el desarrollo', supportSoon: 'Si Tachyon te ha ayudado, puedes apoyar su desarrollo y futuras actualizaciones:', supportClose: 'Cerrar', supportCopied: 'Copiado', defBadge: 'por defecto', updTitle: 'Actualización de Tachyon', updBtn: 'Actualizar', updCancel: 'Cancelar', updRecheck: 'Comprobar', updDownloading: 'Descargando actualización…', updInstalling: 'Extrayendo e instalando…', updRestarting: 'Reiniciando lanzador…', updNoNotes: 'Sin lista de cambios.', chgBtn: 'Historial', chgTitle: 'Historial de cambios', chgLoading: 'Cargando historial…', chgEmpty: 'Aún no hay versiones publicadas.' },
+  fr: { sys: 'Système', preset: 'Préréglage', game: 'Jeu', ready: 'Prêt à jouer', setupNeeded: 'Configuration requise', pickGame: 'Choisir le dossier du jeu', setupTitle: 'Configuration initiale', setupSub: 'Suivez les étapes ci-dessous pour préparer Tachyon.', setupStep1Title: 'Choisissez le dossier du jeu', setupStep1Desc: 'Sélectionnez le dossier où le jeu est installé.', setupStep2Title: 'Installez les composants', setupStep2Desc: 'Téléchargez et vérifiez les bibliothèques requises', setupStep2Done: 'Tous les composants requis sont vérifiés.', setupStep3Title: 'Préparez les shaders (recommandé)', setupStep3Desc: 'La précompilation réduit les saccades.', playBtn: 'JOUER', prepShaders: 'Préparer les shaders', prepPlay: 'Préparer et jouer', clearCache: 'Vider le cache', qualityPreset: 'Préréglage qualité', subGraphics: 'Graphismes', subDisplay: 'Affichage', subControls: 'Contrôles', subInterface: 'Interface', subAdvanced: 'Avancé', subFolders: 'Dossiers', searchSettings: 'Rechercher...', logsAll: 'Tout', logsErr: 'Erreurs', logsWarn: 'Avertissements', refresh: 'Actualiser', copy: 'Copier', clear: 'Effacer', supportBtn: 'Soutenir', supportTitle: 'Soutenir le projet', supportSoon: 'Si Tachyon vous a aidé, vous pouvez soutenir son développement et les futures mises à jour :', supportClose: 'Fermer', supportCopied: 'Copié', defBadge: 'défaut', updTitle: 'Mise à jour Tachyon', updBtn: 'Mettre à jour', updCancel: 'Annuler', updRecheck: 'Vérifier', updDownloading: 'Téléchargement…', updInstalling: 'Extraction et installation…', updRestarting: 'Redémarrage du lanceur…', updNoNotes: 'Aucune note de version.', chgBtn: 'Historique', chgTitle: 'Historique des versions', chgLoading: 'Chargement…', chgEmpty: 'Aucune version publiée.' },
+  pl: { sys: 'System', preset: 'Profil', game: 'Gra', ready: 'Gotowe do gry', setupNeeded: 'Wymagana konfiguracja', pickGame: 'Wybierz folder gry', setupTitle: 'Pierwsza konfiguracja', setupSub: 'Wykonaj poniższe kroki, aby przygotować Tachyon do gry.', setupStep1Title: 'Wybierz folder gry', setupStep1Desc: 'Wskaż folder, w którym zainstalowana jest gra.', setupStep2Title: 'Zainstaluj komponenty', setupStep2Desc: 'Pobierz i zweryfikuj wymagane biblioteki', setupStep2Done: 'Wszystkie wymagane komponenty są zweryfikowane.', setupStep3Title: 'Przygotuj shadery (zalecane)', setupStep3Desc: 'Wstępna kompilacja zmniejsza zacięcia w nowych miejscach.', playBtn: 'GRAJ', prepShaders: 'Przygotuj shadery', prepPlay: 'Przygotuj i graj', clearCache: 'Wyczyść pamięć', qualityPreset: 'Profil jakości', subGraphics: 'Grafika', subDisplay: 'Ekran', subControls: 'Sterowanie', subInterface: 'Interfejs', subAdvanced: 'Zaawansowane', subFolders: 'Foldery', searchSettings: 'Szukaj ustawień...', logsAll: 'Wszystko', logsErr: 'Błędy', logsWarn: 'Ostrzeżenia', refresh: 'Odśwież', copy: 'Kopiuj', clear: 'Wyczyść', supportBtn: 'Wesprzyj', supportTitle: 'Wesprzyj rozwój', supportSoon: 'Jeśli Tachyon Ci pomógł, możesz wesprzeć dalszy rozwój i kolejne aktualizacje:', supportClose: 'Zamknij', supportCopied: 'Skopiowano', defBadge: 'domyślny', updTitle: 'Aktualizacja Tachyon', updBtn: 'Aktualizuj', updCancel: 'Anuluj', updRecheck: 'Sprawdź', updDownloading: 'Pobieranie aktualizacji…', updInstalling: 'Rozpakowywanie i instalacja…', updRestarting: 'Ponowne uruchamianie…', updNoNotes: 'Brak opisu zmian.', chgBtn: 'Historia zmian', chgTitle: 'Historia zmian', chgLoading: 'Ładowanie historii…', chgEmpty: 'Brak opublikowanych wydań.' },
+  'pt-BR': { sys: 'Sistema', preset: 'Predefinição', game: 'Jogo', ready: 'Pronto para jogar', setupNeeded: 'Configuração necessária', pickGame: 'Selecionar pasta do jogo', setupTitle: 'Configuração inicial', setupSub: 'Conclua as etapas abaixo para deixar o Tachyon pronto.', setupStep1Title: 'Escolha a pasta do jogo', setupStep1Desc: 'Selecione a pasta onde o jogo está instalado.', setupStep2Title: 'Instale os componentes', setupStep2Desc: 'Baixe e verifique as bibliotecas necessárias', setupStep2Done: 'Todos os componentes necessários foram verificados.', setupStep3Title: 'Prepare os shaders (recomendado)', setupStep3Desc: 'Pré-compilar shaders reduz travamentos em novas áreas.', playBtn: 'JOGAR', prepShaders: 'Preparar shaders', prepPlay: 'Preparar e jogar', clearCache: 'Limpar cache', qualityPreset: 'Predefinição de qualidade', subGraphics: 'Gráficos', subDisplay: 'Tela', subControls: 'Controles', subInterface: 'Interface', subAdvanced: 'Avançado', subFolders: 'Pastas', searchSettings: 'Buscar ajustes...', logsAll: 'Tudo', logsErr: 'Erros', logsWarn: 'Avisos', refresh: 'Atualizar', copy: 'Copiar', clear: 'Limpar', supportBtn: 'Apoiar', supportTitle: 'Apoiar o projeto', supportSoon: 'Se o Tachyon ajudou você, é possível apoiar o desenvolvimento e futuras atualizações:', supportClose: 'Fechar', supportCopied: 'Copiado', defBadge: 'padrão', updTitle: 'Atualização do Tachyon', updBtn: 'Atualizar', updCancel: 'Cancelar', updRecheck: 'Verificar', updDownloading: 'Baixando atualização…', updInstalling: 'Extraindo e instalando…', updRestarting: 'Reiniciando lançador…', updNoNotes: 'Nenhuma nota de versão.', chgBtn: 'Histórico', chgTitle: 'Histórico de versões', chgLoading: 'Carregando histórico…', chgEmpty: 'Nenhum lançamento publicado ainda.' },
+  tr: { sys: 'Sistem', preset: 'Ön ayar', game: 'Oyun', ready: 'Oynamaya hazır', setupNeeded: 'Kurulum gerekli', pickGame: 'Oyun klasörünü seç', setupTitle: 'İlk kurulum', setupSub: 'Tachyon’u oyuna hazırlamak için aşağıdaki adımları tamamlayın.', setupStep1Title: 'Oyun klasörünü seçin', setupStep1Desc: 'Oyunun yüklü olduğu klasörü seçin.', setupStep2Title: 'Bileşenleri yükleyin', setupStep2Desc: 'Gerekli kitaplıkları indirin ve doğrulayın', setupStep2Done: 'Tüm gerekli bileşenler doğrulandı.', setupStep3Title: 'Gölgelendiricileri hazırlayın (önerilen)', setupStep3Desc: 'Önceden derleme yeni bölgelerdeki takılmaları azaltır.', playBtn: 'OYNA', prepShaders: 'Gölgelendiricileri hazırla', prepPlay: 'Hazırla ve oyna', clearCache: 'Önbelleği temizle', qualityPreset: 'Kalite ön ayarı', subGraphics: 'Grafik', subDisplay: 'Ekran', subControls: 'Kontroller', subInterface: 'Arayüz', subAdvanced: 'Gelişmiş', subFolders: 'Klasörler', searchSettings: 'Ayar ara...', logsAll: 'Tümü', logsErr: 'Hatalar', logsWarn: 'Uyarılar', refresh: 'Yenile', copy: 'Kopyala', clear: 'Temizle', supportBtn: 'Destekle', supportTitle: 'Geliştirmeyi destekle', supportSoon: 'Tachyon işinize yaradıysa geliştirilmesini ve yeni güncellemeleri destekleyebilirsiniz:', supportClose: 'Kapat', supportCopied: 'Kopyalandı', defBadge: 'varsayılan', updTitle: 'Tachyon Güncellemesi', updBtn: 'Güncelle', updCancel: 'İptal', updRecheck: 'Kontrol et', updDownloading: 'Güncelleme indiriliyor…', updInstalling: 'Çıkarılıyor ve kuruluyor…', updRestarting: 'Başlatıcı yeniden başlatılıyor…', updNoNotes: 'Değişiklik notu yok.', chgBtn: 'Değişiklik geçmişi', chgTitle: 'Değişiklik geçmişi', chgLoading: 'Geçmiş yükleniyor…', chgEmpty: 'Henüz yayınlanan sürüm yok.' },
+  'zh-CN': { sys: '系统', preset: '预设', game: '游戏', ready: '准备就绪', setupNeeded: '需要设置', pickGame: '选择游戏文件夹', setupTitle: '首次设置', setupSub: '完成以下步骤即可开始使用 Tachyon。', setupStep1Title: '选择游戏文件夹', setupStep1Desc: '请选择游戏安装所在的文件夹。', setupStep2Title: '安装运行组件', setupStep2Desc: '下载并校验所需运行库', setupStep2Done: '所有必需组件均已校验通过。', setupStep3Title: '预编译着色器（推荐）', setupStep3Desc: '提前编译可减少进入新区域时的卡顿。', playBtn: '开始游戏', prepShaders: '预编译着色器', prepPlay: '准备并开始', clearCache: '清除缓存', qualityPreset: '画质预设', subGraphics: '图形', subDisplay: '显示', subControls: '控制', subInterface: '界面', subAdvanced: '高级', subFolders: '文件夹', searchSettings: '搜索设置...', logsAll: '全部', logsErr: '错误', logsWarn: '警告', refresh: '刷新', copy: '复制', clear: '清空', supportBtn: '支持作者', supportTitle: '支持开发', supportSoon: '如果 Tachyon 对您有帮助，欢迎支持项目开发与后续更新：', supportClose: '关闭', supportCopied: '已复制', defBadge: '默认', updTitle: 'Tachyon 更新', updBtn: '更新', updCancel: '取消', updRecheck: '检查更新', updDownloading: '正在下载更新…', updInstalling: '正在解压并安装…', updRestarting: '正在重启启动器…', updNoNotes: '暂无更新日志。', chgBtn: '更新历史', chgTitle: '更新历史', chgLoading: '正在加载更新历史…', chgEmpty: '暂无已发布版本。' },
+  'zh-TW': { sys: '系統', preset: '預設', game: '遊戲', ready: '準備就緒', setupNeeded: '需要設定', pickGame: '選擇遊戲資料夾', setupTitle: '首次設定', setupSub: '完成以下步驟即可開始使用 Tachyon。', setupStep1Title: '選擇遊戲資料夾', setupStep1Desc: '請選擇遊戲安裝所在的資料夾。', setupStep2Title: '安裝執行元件', setupStep2Desc: '下載並驗證所需執行庫', setupStep2Done: '所有必需元件皆已驗證完成。', setupStep3Title: '預編譯著色器（建議）', setupStep3Desc: '提前編譯可減少進入新區域時的卡頓。', playBtn: '開始遊戲', prepShaders: '預編譯著色器', prepPlay: '準備並開始', clearCache: '清除快取', qualityPreset: '畫質預設', subGraphics: '圖形', subDisplay: '顯示', subControls: '控制', subInterface: '介面', subAdvanced: '進階', subFolders: '資料夾', searchSettings: '搜尋設定...', logsAll: '全部', logsErr: '錯誤', logsWarn: '警告', refresh: '重新整理', copy: '複製', clear: '清除', supportBtn: '支持作者', supportTitle: '支持開發', supportSoon: '如果 Tachyon 對您有幫助，歡迎支持專案開發與後續更新：', supportClose: '關閉', supportCopied: '已複製', defBadge: '預設', updTitle: 'Tachyon 更新', updBtn: '更新', updCancel: '取消', updRecheck: '檢查更新', updDownloading: '正在下載更新…', updInstalling: '正在解壓並安裝…', updRestarting: '正在重新啟動啟動器…', updNoNotes: '暫無更新日誌。', chgBtn: '更新歷史', chgTitle: '更新歷史', chgLoading: '正在載入更新歷史…', chgEmpty: '尚無已發佈版本。' },
 };
 const activeLang = () => {
   const l = S.options.launcher_language || 'auto';
@@ -2948,6 +2956,94 @@ function renderContent() {
       head.append(left, recheckBtn);
       root.appendChild(head);
 
+      if (!allReady) {
+        const guide = document.createElement('div');
+        guide.className = 'setup-guide';
+        const gHead = document.createElement('div');
+        gHead.className = 'setup-head';
+        const gh2 = document.createElement('h2');
+        gh2.textContent = T('setupTitle');
+        const gp = document.createElement('p');
+        gp.textContent = T('setupSub');
+        gHead.append(gh2, gp);
+
+        const list = document.createElement('ol');
+        list.className = 'setup-list';
+
+        const makeStep = (num, stateCls, title, desc, actions) => {
+          const li = document.createElement('li');
+          li.className = `setup-step ${stateCls}`;
+          const badge = document.createElement('span');
+          badge.className = 'step-num';
+          badge.textContent = stateCls === 'done' ? '✓' : String(num);
+          const copy = document.createElement('div');
+          copy.className = 'step-copy';
+          const st = document.createElement('strong');
+          st.textContent = title;
+          const sm = document.createElement('small');
+          sm.textContent = desc;
+          copy.append(st, sm);
+          li.append(badge, copy);
+          if (actions.length) {
+            const act = document.createElement('div');
+            act.className = 'setup-actions';
+            actions.forEach(a => act.appendChild(a));
+            li.appendChild(act);
+          }
+          return li;
+        };
+
+        const b1 = document.createElement('button');
+        b1.className = S.game_exe_ok ? 'btn-sec' : 'btn-upd-primary';
+        b1.textContent = S.game_exe_ok ? L('Изменить', 'Change') : T('pick');
+        b1.onclick = () => sendIpc({ cmd: 'pick_game_dir' });
+        list.appendChild(makeStep(
+          1,
+          S.game_exe_ok ? 'done' : 'now',
+          T('setupStep1Title'),
+          S.game_exe_ok ? (S.game_dir || T('gameFound')) : T('setupStep1Desc'),
+          [b1]
+        ));
+
+        const s2Actions = [];
+        if (missingRt > 0) {
+          const b2 = document.createElement('button');
+          b2.className = S.game_exe_ok ? 'btn-upd-primary' : 'btn-sec';
+          b2.disabled = !!S.rt_busy;
+          b2.textContent = S.rt_busy ? (S.rt_msg || T('downloading')) : T('installMissing');
+          b2.onclick = () => sendIpc({ cmd: 'install_missing_runtimes' });
+          s2Actions.push(b2);
+        }
+        const b2Show = document.createElement('button');
+        b2Show.className = 'btn-sec';
+        b2Show.textContent = L('Показать', 'Show');
+        b2Show.onclick = () => { S.sysSubtab = 'runtimes'; renderContent(); };
+        s2Actions.push(b2Show);
+        list.appendChild(makeStep(
+          2,
+          missingRt === 0 ? 'done' : (S.game_exe_ok ? 'now' : 'later'),
+          T('setupStep2Title'),
+          missingRt === 0 ? T('setupStep2Done') : `${T('setupStep2Desc')} (${verifiedRt}/${totalRt})`,
+          s2Actions
+        ));
+
+        const b3 = document.createElement('button');
+        b3.className = 'btn-sec';
+        b3.disabled = !S.game_exe_ok || !S.larp_exe_ok || S.launch_state !== 'idle';
+        b3.textContent = T('prepShaders');
+        b3.onclick = () => sendIpc({ cmd: 'prepare_shaders', play_after: false });
+        list.appendChild(makeStep(
+          3,
+          S.shaders_ready ? 'done' : ((S.game_exe_ok && missingRt === 0) ? 'now' : 'later'),
+          T('setupStep3Title'),
+          T('setupStep3Desc'),
+          [b3]
+        ));
+
+        guide.append(gHead, list);
+        root.appendChild(guide);
+      }
+
       const hw = document.createElement('div');
       hw.className = 'hw-strip';
       [
@@ -3581,6 +3677,11 @@ function renderFooterBar() {
         renderTabs();
         renderContent();
         sendIpc({ cmd: 'pick_game_dir' });
+      } else if (S.runtimes.some(r => r.status !== 'Verified' && r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat')) {
+        S.tab = 'system';
+        S.sysSubtab = 'runtimes';
+        renderTabs();
+        renderContent();
       } else {
         sendIpc({ cmd: 'play', profile: detectActivePreset() });
       }

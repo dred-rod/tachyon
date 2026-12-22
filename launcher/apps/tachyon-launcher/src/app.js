@@ -23,8 +23,8 @@ const UI_LOC = {
     curSaves: 'Текущие сохранения', createBackup: 'Создать бэкап', importFolder: 'Импорт из папки', backups: 'Резервные копии',
     noBackups: 'Резервных копий пока нет.', restore: 'Восстановить', del: 'Удалить',
     modsFolder: 'Папка модов', modsCount: 'Моды', noMods: 'В папке mods пока пусто.', folder: 'папка',
-    sysCheck: 'Проверка системы и окружения', gpu: 'Видеокарта', ram: 'Оперативная память', gameExe: 'Исполняемый файл игры', runtimeExe: 'Рантайм (bin\\larp.exe)',
-    foundOk: 'Найден', notFound: 'Не найден', runtimesTitle: 'Компоненты (Runtimes в bin\\)',
+    sysCheck: 'Проверка системы и окружения', gpu: 'Видеокарта', ram: 'Оперативная память', gameExe: 'Исполняемый файл игры', runtimeExe: 'Рантайм (bin\\tachyon.exe)',
+    foundOk: 'Найден', notFound: 'Не найден', runtimesTitle: 'Компоненты',
     shortcut: 'Ярлык на рабочий стол', verifyAll: 'Проверить все', installMissing: 'Установить все недостающие',
     verified: 'Проверен', diffVer: 'Другая версия', notInstalled: 'Не установлен', install: 'Установить', update: 'Обновить', downloading: 'Скачивание...',
     benchTitle: 'Замер производительности', benchBtn: 'Запустить бенчмарк', benchSub: 'Запуск через launch.ps1 с timing-env.ini',
@@ -49,8 +49,8 @@ const UI_LOC = {
     curSaves: 'Current saves', createBackup: 'Create backup', importFolder: 'Import from folder', backups: 'Backups',
     noBackups: 'No backups yet.', restore: 'Restore', del: 'Delete',
     modsFolder: 'Mods folder', modsCount: 'Mods', noMods: 'Mods folder is empty.', folder: 'folder',
-    sysCheck: 'System & environment check', gpu: 'GPU', ram: 'Memory (RAM)', gameExe: 'Game executable', runtimeExe: 'Runtime (bin\\larp.exe)',
-    foundOk: 'Found', notFound: 'Missing', runtimesTitle: 'Runtimes (in bin\\)',
+    sysCheck: 'System & environment check', gpu: 'GPU', ram: 'Memory (RAM)', gameExe: 'Game executable', runtimeExe: 'Runtime (bin\\tachyon.exe)',
+    foundOk: 'Found', notFound: 'Missing', runtimesTitle: 'Runtimes',
     shortcut: 'Desktop shortcut', verifyAll: 'Verify all', installMissing: 'Install missing',
     verified: 'Verified', diffVer: 'Needs repair', notInstalled: 'Not installed', install: 'Install', update: 'Repair', downloading: 'Downloading...',
     benchTitle: 'Performance benchmark', benchBtn: 'Run benchmark', benchSub: 'Run via launch.ps1 with timing-env.ini',
@@ -2450,8 +2450,18 @@ window.__onChangelog = data => {
   renderChangelogModal();
 };
 
+function isRuntimeRequired(id) {
+  if (id === 'dlss-nr' || id === 'dlss-nr-compat') return false;
+  const g = (S.gpu_name || '').toLowerCase().replace(/\s+/g, '');
+  const rtx2030 = (g.includes('rtx20') && !g.includes('ada')) || g.includes('rtx30') || g.includes('titanrtx');
+  const rtx40 = g.includes('rtx40') || g.includes('ada');
+  if (id === 'dlss-int8') return rtx2030;
+  if (id === 'mfg') return rtx2030 || rtx40;
+  return true;
+}
+
 function isSystemReady() {
-  const missingRt = S.runtimes.filter(r => r.status !== 'Verified' && r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat').length;
+  const missingRt = S.runtimes.filter(r => r.status !== 'Verified' && isRuntimeRequired(r.id)).length;
   return !!(S.game_exe_ok && S.larp_exe_ok && missingRt === 0);
 }
 
@@ -2517,7 +2527,7 @@ function pathRow(name, val, buttons) {
 }
 
 function buildSetupGuideCard() {
-  const reqRt = S.runtimes.filter(r => r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat');
+  const reqRt = S.runtimes.filter(r => isRuntimeRequired(r.id));
   const verifiedRt = reqRt.filter(r => r.status === 'Verified').length;
   const totalRt = reqRt.length;
   const missingRt = reqRt.filter(r => r.status !== 'Verified').length;
@@ -2575,7 +2585,7 @@ function buildSetupGuideCard() {
     const b2 = document.createElement('button');
     b2.className = S.game_exe_ok ? 'btn-upd-primary' : 'btn-sec';
     b2.disabled = !!S.rt_busy;
-    b2.textContent = S.rt_busy ? (S.rt_msg || T('downloading')) : T('installMissing');
+    b2.textContent = S.rt_busy ? T('downloading') : T('installMissing');
     b2.onclick = () => { S.rt_busy = 'all'; S.rt_err = ''; S.rt_msg = T('downloading'); renderContent(); sendIpc({ cmd: 'install_runtime', id: 'all' }); };
     s2Actions.push(b2);
   }
@@ -2584,12 +2594,33 @@ function buildSetupGuideCard() {
   b2Show.textContent = L('Показать', 'Show');
   b2Show.onclick = () => { S.tab = 'system'; S.sysSubtab = 'runtimes'; renderTabs(); renderContent(); };
   s2Actions.push(b2Show);
+  const s2Desc = S.rt_busy
+    ? (S.rt_msg || T('downloading'))
+    : (missingRt === 0 ? T('setupStep2Done') : `${T('setupStep2Desc')} (${verifiedRt}/${totalRt})`);
   list.appendChild(makeStep(
     2,
     missingRt === 0 ? 'done' : (S.game_exe_ok ? 'now' : 'later'),
     T('setupStep2Title'),
-    missingRt === 0 ? T('setupStep2Done') : `${T('setupStep2Desc')} (${verifiedRt}/${totalRt})`,
+    s2Desc,
     s2Actions
+  ));
+
+  const b3 = document.createElement('button');
+  b3.className = 'btn-sec';
+  const prepBusy = S.launch_state !== 'idle';
+  b3.disabled = !S.game_exe_ok || !S.larp_exe_ok || prepBusy;
+  b3.textContent = prepBusy ? L('Подготовка…', 'Preparing…') : T('prepShaders');
+  b3.onclick = () => sendIpc({ cmd: 'prepare_shaders', play_after: false });
+  const s3Done = S.shader_files > 0 || S.shaders_ready;
+  const s3Desc = prepBusy
+    ? (S.prep && S.prep.total > 0 ? `${S.launch_msg} (${S.prep.done}/${S.prep.total})` : S.launch_msg)
+    : (s3Done && S.shader_files > 0 ? `${S.shader_files} ${T('files')} · ${S.shader_mb.toFixed(1)} MB` : T('setupStep3Desc'));
+  list.appendChild(makeStep(
+    3,
+    s3Done ? 'done' : ((S.game_exe_ok && missingRt === 0) ? 'now' : 'later'),
+    T('setupStep3Title'),
+    s3Desc,
+    [b3]
   ));
 
   guide.append(gHead, list);
@@ -2684,7 +2715,7 @@ function renderContent() {
       target.appendChild(pathRow(L('Игра', 'Game'), S.game_dir, [
         [L('Изменить', 'Change'), () => sendIpc({ cmd: 'pick_game_dir' })],
       ]));
-      target.appendChild(pathRow(L('Ядро Tachyon', 'Tachyon Core'), S.larp_exe_path || (S.root_dir + '\\bin\\larp.exe'), [
+      target.appendChild(pathRow(L('Ядро Tachyon', 'Tachyon Core'), S.larp_exe_path || (S.root_dir + '\\bin\\tachyon.exe'), [
         [L('Изменить', 'Change'), () => sendIpc({ cmd: 'pick_location', kind: 'larp' })],
       ]));
       target.appendChild(pathRow(L('Сохранения и данные (data)', 'Saves & data'), S.data_dir, [
@@ -3008,7 +3039,7 @@ function renderContent() {
   if (S.tab === 'system') {
     const subtabs = document.createElement('div');
     subtabs.className = 'subtabs';
-    const missingRt = S.runtimes.filter(r => r.status !== 'Verified' && r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat').length;
+    const missingRt = S.runtimes.filter(r => r.status !== 'Verified' && isRuntimeRequired(r.id)).length;
     [
       { id: 'status', label: L('Состояние', 'Status') },
       { id: 'runtimes', label: missingRt > 0 ? `${L('Компоненты', 'Runtimes')} (${missingRt})` : L('Компоненты', 'Runtimes') },
@@ -3027,7 +3058,7 @@ function renderContent() {
     root.appendChild(subtabs);
 
     if (S.sysSubtab === 'status') {
-      const reqRt = S.runtimes.filter(r => r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat');
+      const reqRt = S.runtimes.filter(r => isRuntimeRequired(r.id));
       const verifiedRt = reqRt.filter(r => r.status === 'Verified').length;
       const totalRt = reqRt.length;
       const allReady = S.game_exe_ok && S.larp_exe_ok && missingRt === 0;
@@ -3116,12 +3147,17 @@ function renderContent() {
         return row;
       };
 
+      const shBusy = S.launch_state !== 'idle';
+      const shOk = S.shader_files > 0 || S.shaders_ready;
+      const shDesc = shBusy
+        ? (S.prep && S.prep.total > 0 ? `${S.launch_msg} (${S.prep.done}/${S.prep.total})` : S.launch_msg)
+        : (S.shader_files > 0 ? `${S.shader_files} ${T('files')} · ${S.shader_mb.toFixed(1)} MB` : (shOk ? L('Готово', 'Ready') : L('Не проверено', 'Not prepared')));
       main.appendChild(statusRow(
         L('Шейдеры', 'Shaders'),
-        S.shader_files > 0 ? `${S.shader_files} ${T('files')} · ${S.shader_mb.toFixed(1)} MB` : L('Не проверено', 'Not prepared'),
-        S.shader_files > 0,
-        T('prepShaders'),
-        () => sendIpc({ cmd: 'prepare_shaders', play_after: false })
+        shDesc,
+        shOk,
+        shBusy ? L('Подготовка…', 'Preparing…') : T('prepShaders'),
+        () => { if (!shBusy) sendIpc({ cmd: 'prepare_shaders', play_after: false }); }
       ));
       main.appendChild(statusRow(
         L('Папка игры', 'Game folder'),
@@ -3336,7 +3372,7 @@ function renderContent() {
       btnVerify.textContent = L('Проверка…', 'Checking…');
       btnVerify.disabled = true;
     } else if (S.rt_verify_done) {
-      const reqRt = S.runtimes.filter(r => r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat');
+      const reqRt = S.runtimes.filter(r => isRuntimeRequired(r.id));
       const okRt = reqRt.filter(r => r.status === 'Verified').length;
       btnVerify.textContent = `✓ ${L('Проверено', 'Checked')} (${okRt}/${reqRt.length})`;
       btnVerify.style.borderColor = 'rgba(61,220,151,.55)';
@@ -3716,7 +3752,7 @@ function renderFooterBar() {
         renderTabs();
         renderContent();
         sendIpc({ cmd: 'pick_game_dir' });
-      } else if (S.runtimes.some(r => r.status !== 'Verified' && r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat')) {
+      } else if (S.runtimes.some(r => r.status !== 'Verified' && isRuntimeRequired(r.id))) {
         S.tab = 'system';
         S.sysSubtab = 'runtimes';
         renderTabs();
@@ -3869,22 +3905,18 @@ window.__onLaunchState = (state, msg) => {
   renderFooterBar();
   if (changed) renderContent();
 };
+window.__onShadersDone = data => {
+  if (data) {
+    S.shader_files = data.shader_files || S.shader_files;
+    S.shader_mb = data.shader_mb || S.shader_mb;
+  }
+  S.shaders_ready = true;
+  S.prep = null;
+  renderContent();
+};
 window.__onPrepStats = stats => {
   S.prep = stats;
-  if (S.tab !== 'play') return;
-  const box = document.getElementById('prep-stats-box');
-  if (!box) { renderContent(); return; }
-  const pct = stats.total > 0 ? Math.min(100, Math.round(stats.done * 100 / stats.total)) : 0;
-  const elapsedSec = S.launch_started ? Math.floor((Date.now() - S.launch_started) / 1000) : 0;
-  const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
-  const ss = String(elapsedSec % 60).padStart(2, '0');
-  document.getElementById('prep-msg').textContent = S.launch_msg;
-  document.getElementById('prep-pct').textContent = stats.total > 0 ? pct + '%' : '';
-  document.getElementById('prep-fill').style.width = (stats.total > 0 ? pct : 25) + '%';
-  document.getElementById('prep-done').textContent = stats.total > 0 ? `${stats.done} / ${stats.total}` : (stats.done || '—');
-  document.getElementById('prep-cached').textContent = stats.cached || '—';
-  document.getElementById('prep-pipes').textContent = stats.pipelines || '—';
-  document.getElementById('prep-time').textContent = `${mm}:${ss}`;
+  if (S.tab === 'system' || S.tab === 'settings') renderContent();
 };
 
 document.getElementById('win-min').onclick = () => sendIpc({ cmd: 'minimize' });

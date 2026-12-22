@@ -1895,7 +1895,8 @@ fn main() -> anyhow::Result<()> {
                             }
                         };
                         let res = if id == "all" {
-                            runtimes::install_missing(&root_rt, emit)
+                            let (gpu_name, _, _) = detect_gpu();
+                            runtimes::install_missing(&root_rt, &gpu_name, emit)
                         } else {
                             runtimes::install_one(&root_rt, &id, emit)
                         };
@@ -1959,17 +1960,48 @@ fn main() -> anyhow::Result<()> {
                     thread::spawn(move || {
                         let progress = std::env::temp_dir().join("tachyon-precompile-progress.txt");
                         let _ = fs::remove_file(&progress);
-                        let larp_exe = resolve_larp_exe(&root_sh, &read_options(&root_sh.join("options.ini")));
-                        let cache_dir = resolve_cache_dir(&root_sh, &read_options(&root_sh.join("options.ini")));
+                        let opts = read_options(&root_sh.join("options.ini"));
+                        let larp_exe = resolve_larp_exe(&root_sh, &opts);
+                        let cache_dir = resolve_cache_dir(&root_sh, &opts);
                         let catalog = cache_dir.join("pipelines").join("created-pipelines.bin");
                         let ok = if !catalog.is_file() {
-                            if !play_after {
-                                if let Ok(js) = serde_json::to_string("Сначала запустите игру хотя бы один раз") {
+                            let (game_dir, game_ok) = read_game_dir(&root_sh);
+                            if !game_ok || game_dir.is_empty() {
+                                if let Ok(js) = serde_json::to_string("Сначала укажите папку с игрой") {
                                     send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
                                 }
                                 false
                             } else {
-                                true
+                                let _ = fs::create_dir_all(&cache_dir);
+                                send_js(&proxy_sh, "window.__onLaunchState('running', 'Трансляция шейдеров...')".to_string());
+                                let mut cmd = Command::new(&larp_exe);
+                                cmd.current_dir(&root_sh)
+                                    .arg("translate")
+                                    .arg(&game_dir)
+                                    .arg("--pipelines")
+                                    .env("LARP_CACHE_DIR", &cache_dir)
+                                    .env("LARP_SHADER_REPLACE", "1")
+                                    .stdin(Stdio::null())
+                                    .stdout(Stdio::null())
+                                    .stderr(Stdio::null());
+                                #[cfg(windows)]
+                                cmd.creation_flags(0x0800_0000);
+                                match cmd.status() {
+                                    Ok(st) if st.success() => true,
+                                    Ok(st) => {
+                                        let code = st.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
+                                        if let Ok(js) = serde_json::to_string(&format!("Translate завершился с кодом {code}")) {
+                                            send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
+                                        }
+                                        false
+                                    }
+                                    Err(e) => {
+                                        if let Ok(js) = serde_json::to_string(&format!("Ошибка translate: {e}")) {
+                                            send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
+                                        }
+                                        false
+                                    }
+                                }
                             }
                         } else {
                             let mut cmd = Command::new(&larp_exe);
@@ -2053,6 +2085,9 @@ fn main() -> anyhow::Result<()> {
 
                         *launching_done.lock().unwrap() = false;
                         if ok {
+                            let (sf, sb) = dir_stats(&cache_dir.join("shaders"));
+                            let smb = sb as f64 / (1024.0 * 1024.0);
+                            send_js(&proxy_sh, format!("window.__onShadersDone({{\"shader_files\":{sf},\"shader_mb\":{smb:.2}}})"));
                             send_js(&proxy_sh, "window.__onLaunchState('idle', 'Шейдеры готовы')".to_string());
                         }
                     });

@@ -536,10 +536,30 @@ pub fn install_one(root: &Path, id: &str, mut on_progress: impl FnMut(&str, u64,
     Ok(())
 }
 
-pub fn install_missing(root: &Path, mut on_progress: impl FnMut(&str, u64, u64, &str)) -> Result<()> {
+pub fn is_required_for_gpu(id: &str, gpu_name: &str) -> bool {
+    if id == "dlss-nr" || id == "dlss-nr-compat" {
+        return false;
+    }
+    let g: String = gpu_name
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(|c| c.to_lowercase())
+        .collect();
+    let rtx_20_30 = (g.contains("rtx20") && !g.contains("ada"))
+        || g.contains("rtx30")
+        || g.contains("titanrtx");
+    let rtx_40 = g.contains("rtx40") || g.contains("ada");
+    match id {
+        "dlss-int8" => rtx_20_30,
+        "mfg" => rtx_20_30 || rtx_40,
+        _ => true,
+    }
+}
+
+pub fn install_missing(root: &Path, gpu_name: &str, mut on_progress: impl FnMut(&str, u64, u64, &str)) -> Result<()> {
     let statuses = check_all(root);
     for st in statuses {
-        if st.status != "Verified" && st.id != "dlss-nr" && st.id != "dlss-nr-compat" {
+        if st.status != "Verified" && is_required_for_gpu(&st.id, gpu_name) {
             install_one(root, &st.id, &mut on_progress)?;
         }
     }

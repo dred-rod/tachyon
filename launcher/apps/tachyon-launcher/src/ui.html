@@ -430,8 +430,9 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
 .setup-step.done .step-num{background:rgba(61,220,151,.2);color:#6ef0b4;border-color:rgba(61,220,151,.5)}
 .step-copy{flex:1;min-width:0}
 .step-copy strong{display:block;font:650 13.5px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#f5f5f7;margin-bottom:2px}
-.step-copy small{display:block;font:400 12px/1.35 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#8fa8bd;overflow-wrap:anywhere}
+.step-copy small{display:block;font:400 12px/1.35 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#8fa8bd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .setup-actions{display:flex;gap:8px;flex:none}
+.setup-actions button{white-space:nowrap}
 </style>
 </head>
 <body>

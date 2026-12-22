@@ -242,6 +242,32 @@ pub fn shutdown() {
 
 static INPUT_SOURCE_HOOK: std::sync::OnceLock<fn(LastInput)> = std::sync::OnceLock::new();
 
+static LATE_STICK_XY: AtomicU64 = AtomicU64::new(0);
+static LATE_STICK_US: AtomicU64 = AtomicU64::new(0);
+
+fn late_stick_now_us() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_micros() as u64 + 1
+}
+
+fn record_late_stick(rx: f32, ry: f32) {
+    let packed = u64::from(rx.to_bits()) | (u64::from(ry.to_bits()) << 32);
+    LATE_STICK_XY.store(packed, Ordering::Relaxed);
+    LATE_STICK_US.store(late_stick_now_us(), Ordering::Release);
+}
+
+pub(crate) fn late_stick() -> ([f64; 2], u64) {
+    let ts = LATE_STICK_US.load(Ordering::Acquire);
+    if ts == 0 {
+        return ([0.0; 2], 0);
+    }
+    let packed = LATE_STICK_XY.load(Ordering::Relaxed);
+    let rx = f64::from(f32::from_bits(packed as u32));
+    let ry = f64::from(f32::from_bits((packed >> 32) as u32));
+    let age_us = late_stick_now_us().saturating_sub(ts);
+    ([rx, ry], age_us)
+}
+
 pub fn set_input_source_hook(hook: fn(LastInput)) {
     let _ = INPUT_SOURCE_HOOK.set(hook);
 }
@@ -2295,6 +2321,7 @@ impl State {
         };
         menumouse::on_keys(&keys, previous, crate::mouselook::ui_mode);
         let typed = self.taps.poll(typed, retain_taps, now);
+        record_late_stick(pad.right_x, pad.right_y);
         self.update(devices, PAD, Some(Value::Pad(with_keys(pad, &typed))), now, &mut events);
         self.update(devices, KEYBOARD, Some(Value::Keys(keys)), now, &mut events);
         events

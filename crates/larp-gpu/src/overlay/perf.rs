@@ -492,6 +492,7 @@ pub fn current_vram() -> Option<larp_overlay::Vram> {
             other = other.saturating_add(bytes);
         }
     }
+    pools.sort_by_key(|p| std::cmp::Reverse(p.bytes));
     let named = a.total(crate::hostmem::Place::Card);
     other = other.saturating_add(g[0][1].saturating_sub(named));
     if other >= (64 << 20) {
@@ -500,7 +501,6 @@ pub fn current_vram() -> Option<larp_overlay::Vram> {
             bytes: other,
         });
     }
-    pools.sort_by_key(|p| std::cmp::Reverse(p.bytes));
     Some(larp_overlay::Vram {
         used: g[0][1],
         target,
@@ -1171,19 +1171,28 @@ mod sampler {
             } else {
                 None
             };
-            let ru = larp_core::i18n::language().starts_with("ru");
             let pending_pipes = pipelines.making + pipelines.queued;
             let vram_pct = vram.as_ref().and_then(|v| {
                 (v.budget > 0).then(|| v.used as f32 / v.budget as f32)
             });
-            let limiter = if pending_pipes >= 8 {
-                Some(larp_overlay::Limiter {
-                    headline: if ru { "Шейдеры" } else { "Shaders" }.to_owned(),
-                    figure: Some(format!("{pending_pipes}")),
-                    tip: None,
-                    urgent: true,
-                })
-            } else if vram_pct.is_some_and(|p| p >= 0.94) {
+            let shared_pct = shared.and_then(|(used, budget)| {
+                (budget > 0).then(|| used as f32 / budget as f32)
+            });
+            let cap_fps = {
+                let iv = crate::frame::paced_interval();
+                if iv.is_zero() {
+                    None
+                } else {
+                    let c = (1.0 / iv.as_secs_f64()).round() as u32;
+                    (c > 0 && c <= 1000).then_some(c)
+                }
+            };
+            let impaired = match (cap_fps, fps) {
+                (Some(cap), Some(f)) => f < cap as f32 * 0.90,
+                (None, Some(f)) => f < 45.0,
+                _ => false,
+            };
+            let limiter = if vram_pct.is_some_and(|p| p >= 0.95) {
                 let v = vram.as_ref().expect("checked");
                 Some(larp_overlay::Limiter {
                     headline: "VRAM".to_owned(),
@@ -1191,9 +1200,33 @@ mod sampler {
                     tip: None,
                     urgent: true,
                 })
-            } else if gpu_percent.is_some_and(|g| g >= 92.0) {
+            } else if shared_pct.is_some_and(|p| p >= 0.90) {
+                let (used, budget) = shared.expect("checked");
                 Some(larp_overlay::Limiter {
-                    headline: if ru { "Упор в GPU" } else { "GPU-limited" }.to_owned(),
+                    headline: "Shared VRAM".to_owned(),
+                    figure: Some(format!("{:.1}/{:.1} GB", used as f32 / 1073741824.0, budget as f32 / 1073741824.0)),
+                    tip: None,
+                    urgent: true,
+                })
+            } else if pending_pipes >= 10 || (pending_pipes >= 4 && impaired) {
+                Some(larp_overlay::Limiter {
+                    headline: "Shaders".to_owned(),
+                    figure: Some(format!("{pending_pipes}")),
+                    tip: None,
+                    urgent: true,
+                })
+            } else if let (Some(cap), Some(f)) = (cap_fps, fps)
+                && f >= cap as f32 * 0.95
+            {
+                Some(larp_overlay::Limiter {
+                    headline: "FPS cap".to_owned(),
+                    figure: Some(format!("{cap} FPS")),
+                    tip: None,
+                    urgent: false,
+                })
+            } else if gpu_percent.is_some_and(|g| g >= 85.0) {
+                Some(larp_overlay::Limiter {
+                    headline: "GPU-limited".to_owned(),
                     figure: gpu_percent.map(|g| format!("{g:.0}%")),
                     tip: None,
                     urgent: false,
@@ -1201,25 +1234,20 @@ mod sampler {
             } else if cpu.as_ref().and_then(|c| c.busiest_thread).is_some_and(|t| t >= 85.0) {
                 let t = cpu.as_ref().and_then(|c| c.busiest_thread).unwrap_or(0.0);
                 Some(larp_overlay::Limiter {
-                    headline: if ru { "Упор в поток CPU" } else { "CPU thread" }.to_owned(),
+                    headline: "CPU thread".to_owned(),
                     figure: Some(format!("{t:.0}%")),
                     tip: None,
                     urgent: false,
                 })
-            } else if cpu.as_ref().is_some_and(|c| c.pc >= 85.0 || (gpu_percent.is_some_and(|g| g < 85.0) && c.own >= 35.0)) {
+            } else if gpu_percent.is_some() {
                 Some(larp_overlay::Limiter {
-                    headline: if ru { "Упор в CPU" } else { "CPU-limited" }.to_owned(),
+                    headline: "CPU-limited".to_owned(),
                     figure: cpu.as_ref().map(|c| format!("{:.0}%", c.own)),
                     tip: None,
                     urgent: false,
                 })
             } else {
-                Some(larp_overlay::Limiter {
-                    headline: if ru { "Сбалансировано" } else { "Balanced" }.to_owned(),
-                    figure: None,
-                    tip: None,
-                    urgent: false,
-                })
+                None
             };
             larp_overlay::PerfView {
                 version: String::new(),

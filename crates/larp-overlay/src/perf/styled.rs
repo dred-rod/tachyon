@@ -402,12 +402,12 @@ fn gigabytes(bytes: u64) -> f32 {
 /// underneath in two columns with thin meters, no boxes inside the card.
 pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
     const W: f32 = 356.0;
-    const H: f32 = 556.0;
+    const H: f32 = 540.0;
     const PAD: f32 = 18.0;
     let mut c = Canvas::panel(Size::new(W, H), scale, Rgb::hex(0x070a12), opacity);
     c.glow(Point::new(110.0, 50.0), 160.0, Rgb::hex(0x0a84ff), 0.13);
     c.glow(Point::new(290.0, 290.0), 130.0, VIOLET, 0.055);
-    let _ = crate::brand::logo_faded(&mut c, W - PAD, H - 22.0, W * 0.30, 0.65);
+    let _ = crate::brand::logo_faded(&mut c, W - PAD, H - 18.0, W * 0.30, 0.65);
 
     let cap = TextStyle::new(Face::Bold, 13.5);
     let hero = TextStyle::new(Face::Heading, 62.0);

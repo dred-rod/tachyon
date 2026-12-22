@@ -301,6 +301,7 @@ fn warp_input() -> larp_gpu::framewarp::Input {
             }
         }
     }
+    let (stick, stick_age_us) = crate::modules::gameinput::late_stick();
     let gameplay = base != 0
         && screen_shown(base, false).is_none()
         && !radial_wheel_active()
@@ -312,8 +313,8 @@ fn warp_input() -> larp_gpu::framewarp::Input {
         mouse: [x, y],
         mouse_phase: phase,
         anchor: TICK_ANCHOR.read(),
-        stick: [0.0; 2],
-        stick_age_us: 0,
+        stick,
+        stick_age_us,
         gameplay,
         first_person: crate::firstperson::on(),
     }

@@ -86,23 +86,22 @@ float4 Composite(uint2 p, float3 warped) {
     return alpha >= 1.0 ? b : composed;
 }
 
-float3 MirrorBokeh(float2 raw) {
+float3 EdgeInpaint(float2 raw) {
     float2 border = saturate(raw);
     float2 excess = abs(raw - border);
     float overshoot = max(excess.x, excess.y);
-    float2 reflected = 1.0 - abs(frac(raw * 0.5) * 2.0 - 1.0);
-    float2 uv = lerp(border, reflected, smoothstep(0.0, 0.03, overshoot));
-    float2 radius = clamp(overshoot * 0.20 * OutputSize.y, 1.0, 12.0) / float2(OutputSize);
-    float3 blurred = 0.0;
-    [unroll] for (int y = -1; y <= 1; ++y) {
-        [unroll] for (int x = -1; x <= 1; ++x) {
-            float2 sampleUv = uv + float2(x, y) * radius;
-            sampleUv = 1.0 - abs(frac(sampleUv * 0.5) * 2.0 - 1.0);
-            float weight = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0) / 16.0;
-            blurred += weight * Source.SampleLevel(LinearClamp, sampleUv, 0).rgb;
-        }
-    }
-    return lerp(Source.SampleLevel(LinearClamp, border, 0).rgb, blurred, smoothstep(0.0, 0.03, overshoot));
+    float2 texel = 1.0 / float2(OutputSize);
+    // Step slightly inward from the clipped edge so we never sample mirrored/duplicated geometry.
+    float2 dir = sign(border - raw);
+    float2 anchor = saturate(border + dir * texel * 1.5);
+    float2 tangent = (excess.x >= excess.y) ? float2(0.0, texel.y) : float2(texel.x, 0.0);
+    float spread = clamp(overshoot * 60.0, 0.5, 2.5);
+    float3 center = Source.SampleLevel(LinearClamp, anchor, 0).rgb;
+    float3 t0 = Source.SampleLevel(LinearClamp, saturate(anchor - tangent * spread), 0).rgb;
+    float3 t1 = Source.SampleLevel(LinearClamp, saturate(anchor + tangent * spread), 0).rgb;
+    float3 inpainted = 0.5 * center + 0.25 * (t0 + t1);
+    float edgeFade = 1.0 - smoothstep(0.0, 0.04, overshoot) * 0.12;
+    return lerp(Source.SampleLevel(LinearClamp, border, 0).rgb, inpainted, smoothstep(0.0, 0.015, overshoot)) * edgeFade;
 }
 
 float3 Rotation(float2 uv) {
@@ -116,7 +115,7 @@ float3 Rotation(float2 uv) {
         if ((Flags & HISTORY) != 0 && all(abs(NDC(prev)) < 0.996)) {
             color = PrevHudless.SampleLevel(LinearClamp, prev, 0).rgb;
         } else {
-            color = MirrorBokeh(src);
+            color = EdgeInpaint(src);
         }
     }
     return color;

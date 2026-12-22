@@ -1990,17 +1990,23 @@ fn main() -> anyhow::Result<()> {
                                     .arg(&game_dir)
                                     .arg("--pipelines")
                                     .env("LARP_CACHE_DIR", &cache_dir)
-                                    .env("LARP_SHADER_REPLACE", "1")
                                     .stdin(Stdio::null())
                                     .stdout(Stdio::null())
-                                    .stderr(Stdio::null());
+                                    .stderr(Stdio::piped());
                                 #[cfg(windows)]
                                 cmd.creation_flags(0x0800_0000);
-                                match cmd.status() {
-                                    Ok(st) if st.success() => true,
-                                    Ok(st) => {
-                                        let code = st.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
-                                        if let Ok(js) = serde_json::to_string(&format!("Translate завершился с кодом {code}")) {
+                                match cmd.output() {
+                                    Ok(out) if out.status.success() => true,
+                                    Ok(out) => {
+                                        let err_tail = String::from_utf8_lossy(&out.stderr)
+                                            .lines()
+                                            .rfind(|l| l.contains("Error:") || l.contains("error"))
+                                            .map(|l| l.trim().to_string());
+                                        let msg = err_tail.unwrap_or_else(|| {
+                                            let code = out.status.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
+                                            format!("Translate завершился с кодом {code}")
+                                        });
+                                        if let Ok(js) = serde_json::to_string(&msg) {
                                             send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
                                         }
                                         false

@@ -2607,7 +2607,7 @@ function buildSetupGuideCard() {
 
   const b3 = document.createElement('button');
   b3.className = 'btn-sec';
-  const prepBusy = S.launch_state !== 'idle';
+  const prepBusy = S.launch_state === 'checking' || S.launch_state === 'running';
   b3.disabled = !S.game_exe_ok || !S.larp_exe_ok || prepBusy;
   b3.textContent = prepBusy ? L('Подготовка…', 'Preparing…') : T('prepShaders');
   b3.onclick = () => sendIpc({ cmd: 'prepare_shaders', play_after: false });
@@ -3147,7 +3147,7 @@ function renderContent() {
         return row;
       };
 
-      const shBusy = S.launch_state !== 'idle';
+      const shBusy = S.launch_state === 'checking' || S.launch_state === 'running';
       const shOk = S.shader_files > 0 || S.shaders_ready;
       const shDesc = shBusy
         ? (S.prep && S.prep.total > 0 ? `${S.launch_msg} (${S.prep.done}/${S.prep.total})` : S.launch_msg)

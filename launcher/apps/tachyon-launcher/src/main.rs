@@ -117,8 +117,23 @@ enum IpcCmd {
     ClearShaderCache,
     CreateShortcut,
     CheckUpdates,
+    GetChangelog,
     OpenReleaseUrl { url: String },
     InstallUpdate { url: String, asset_name: Option<String> },
+}
+
+#[derive(Debug, Serialize)]
+struct ReleaseEntry {
+    tag: String,
+    date: String,
+    notes: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ChangelogResult {
+    ok: bool,
+    items: Vec<ReleaseEntry>,
+    error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -302,6 +317,81 @@ fn spawn_update_check(root: &Path, proxy: &EventLoopProxy<UserEvent>) {
         let res = check_updates(&root_u);
         if let Ok(json) = serde_json::to_string(&res) {
             send_js(&proxy_u, format!("window.__onUpdateInfo({json})"));
+        }
+    });
+}
+
+fn fetch_releases_list(agent: &ureq::Agent, api_url: &str, current: &str) -> Result<Vec<ReleaseEntry>, String> {
+    let resp = agent
+        .get(api_url)
+        .set("Accept", "application/json")
+        .set("User-Agent", &format!("tachyon-launcher/{current}"))
+        .call();
+    match resp {
+        Ok(r) => {
+            let body = r.into_string().map_err(|_| "Failed to read response".to_string())?;
+            let arr = serde_json::from_str::<Vec<serde_json::Value>>(&body)
+                .map_err(|_| "Invalid JSON response".to_string())?;
+            let mut items = Vec::with_capacity(arr.len());
+            for v in arr {
+                let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                let raw_date = v
+                    .get("published_at")
+                    .or_else(|| v.get("created_at"))
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("");
+                let date = raw_date.get(..10).unwrap_or(raw_date).to_string();
+                let notes = v.get("body").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                if !tag.is_empty() {
+                    items.push(ReleaseEntry { tag, date, notes });
+                }
+            }
+            Ok(items)
+        }
+        Err(ureq::Error::Status(404, _)) => Ok(Vec::new()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn spawn_changelog_fetch(root: &Path, proxy: &EventLoopProxy<UserEvent>) {
+    let root_u = root.to_path_buf();
+    let proxy_u = proxy.clone();
+    thread::spawn(move || {
+        let current = env!("CARGO_PKG_VERSION").to_string();
+        let opts = read_options(&root_u.join("options.ini"));
+        let repo_raw = opts
+            .get("update_repo")
+            .map(String::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| option_env!("TACHYON_UPDATE_REPO"))
+            .unwrap_or("dred-rod/tachyon");
+        let res = if let Some(repo) = normalize_github_repo(repo_raw) {
+            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(6)).build();
+            let endpoints = [
+                format!("https://api.github.com/repos/{repo}/releases?per_page=10"),
+                format!("https://git.gtahub.st/api/v1/repos/{repo}/releases?limit=10"),
+            ];
+            let mut out = None;
+            let mut last_err = None;
+            for url in &endpoints {
+                match fetch_releases_list(&agent, url, &current) {
+                    Ok(items) if !items.is_empty() => {
+                        out = Some(items);
+                        break;
+                    }
+                    Ok(_) => out = Some(Vec::new()),
+                    Err(e) => last_err = Some(e),
+                }
+            }
+            match out {
+                Some(items) => ChangelogResult { ok: true, items, error: None },
+                None => ChangelogResult { ok: false, items: Vec::new(), error: last_err },
+            }
+        } else {
+            ChangelogResult { ok: false, items: Vec::new(), error: Some("Update repo is not configured".to_string()) }
+        };
+        if let Ok(json) = serde_json::to_string(&res) {
+            send_js(&proxy_u, format!("window.__onChangelog({json})"));
         }
     });
 }
@@ -1824,6 +1914,9 @@ fn main() -> anyhow::Result<()> {
                 }
                 IpcCmd::CheckUpdates => {
                     spawn_update_check(&root_ipc, &proxy_ipc);
+                }
+                IpcCmd::GetChangelog => {
+                    spawn_changelog_fetch(&root_ipc, &proxy_ipc);
                 }
                 IpcCmd::OpenReleaseUrl { url } => {
                     if url.starts_with("https://") {

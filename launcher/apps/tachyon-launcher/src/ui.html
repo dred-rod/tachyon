@@ -370,6 +370,15 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
 }
 .btn-upd-primary:hover:not(:disabled){filter:brightness(1.08)}
 .btn-upd-primary:disabled{opacity:.55;cursor:default}
+.upd-row-actions{display:flex;align-items:center;gap:8px;flex:none}
+.chg-list{display:flex;flex-direction:column;gap:10px;max-height:280px;overflow-y:auto;margin-bottom:16px}
+.chg-item{
+  border-radius:10px;border:1px solid rgba(100,210,255,.16);background:rgba(6,16,28,.55);padding:10px 12px;
+}
+.chg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.chg-tag{font:700 13px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#8dd7ff}
+.chg-date{font:500 11.5px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#8fa3b6}
+.chg-body{font:400 12.5px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#d6e3ef;white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -443,6 +452,18 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
       <div class="support-modal-foot">
         <button class="btn-sec" id="upd-btn-cancel" type="button"></button>
         <button class="btn-upd-primary" id="upd-btn-action" type="button" style="display:none"></button>
+      </div>
+    </div>
+  </div>
+  <div class="support-modal-bg" id="changelog-modal">
+    <div class="support-modal" style="max-width:520px" role="dialog" aria-modal="true">
+      <div class="support-modal-head">
+        <div class="support-modal-title" id="chg-modal-title"></div>
+      </div>
+      <div class="support-modal-body" id="chg-modal-status" style="display:none"></div>
+      <div class="chg-list" id="chg-modal-list"></div>
+      <div class="support-modal-foot">
+        <button class="btn-sec" id="chg-btn-close" type="button"></button>
       </div>
     </div>
   </div>

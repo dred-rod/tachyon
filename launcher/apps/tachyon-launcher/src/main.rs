@@ -112,6 +112,8 @@ enum IpcCmd {
     RefreshMods,
     PickExtraModsDir { clear: bool },
     RefreshRuntimes,
+    PickRuntimeDir,
+    RemoveRuntimeDir { path: String },
     InstallRuntime { id: String },
     PrepareShaders { play_after: bool },
     ClearShaderCache,
@@ -1884,6 +1886,51 @@ fn main() -> anyhow::Result<()> {
                             send_js(&proxy_rt, format!("window.__onRuntimes({json})"));
                         }
                     });
+                }
+                IpcCmd::PickRuntimeDir => {
+                    if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                        let picked = folder.display().to_string();
+                        let opts_path = root_ipc.join("options.ini");
+                        let mut opts = read_options(&opts_path);
+                        let mut dirs: Vec<String> = opts
+                            .get("runtime_dirs")
+                            .map(|s| s.split(';').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+                            .unwrap_or_default();
+                        if !dirs.iter().any(|d| d.eq_ignore_ascii_case(&picked)) {
+                            dirs.push(picked);
+                        }
+                        let joined = dirs.join(";");
+                        let _ = write_option(&opts_path, "runtime_dirs", &joined);
+                        if let Ok(js_dirs) = serde_json::to_string(&joined) {
+                            send_js(&proxy_ipc, format!("window.__onRuntimeDirs({js_dirs})"));
+                        }
+                        let root_rt = root_ipc.clone();
+                        let proxy_rt = proxy_ipc.clone();
+                        thread::spawn(move || {
+                            let list = runtimes::check_all(&root_rt);
+                            if let Ok(json) = serde_json::to_string(&list) {
+                                send_js(&proxy_rt, format!("window.__onRuntimes({json})"));
+                            }
+                        });
+                    }
+                }
+                IpcCmd::RemoveRuntimeDir { path } => {
+                    let opts_path = root_ipc.join("options.ini");
+                    let mut opts = read_options(&opts_path);
+                    let dirs: Vec<String> = opts
+                        .get("runtime_dirs")
+                        .map(|s| {
+                            s.split(';')
+                                .map(|x| x.trim().to_string())
+                                .filter(|x| !x.is_empty() && !x.eq_ignore_ascii_case(&path))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let joined = dirs.join(";");
+                    let _ = write_option(&opts_path, "runtime_dirs", &joined);
+                    if let Ok(js_dirs) = serde_json::to_string(&joined) {
+                        send_js(&proxy_ipc, format!("window.__onRuntimeDirs({js_dirs})"));
+                    }
                 }
                 IpcCmd::InstallRuntime { id } => {
                     let root_rt = root_ipc.clone();

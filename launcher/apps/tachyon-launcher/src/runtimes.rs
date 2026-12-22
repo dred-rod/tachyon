@@ -368,7 +368,89 @@ fn package_dir(root: &Path, pkg: &Package) -> std::path::PathBuf {
     }
 }
 
+pub fn read_runtime_dirs(root: &Path) -> Vec<std::path::PathBuf> {
+    let Ok(text) = fs::read_to_string(root.join("options.ini")) else {
+        return Vec::new();
+    };
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("runtime_dirs") {
+            let rest = rest.trim_start();
+            if let Some(val) = rest.strip_prefix('=') {
+                return val
+                    .trim()
+                    .split(';')
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .map(std::path::PathBuf::from)
+                    .collect();
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn find_matching_member(extra_dirs: &[std::path::PathBuf], folder: &str, m: &Member) -> Option<std::path::PathBuf> {
+    let leaf = Path::new(m.name).file_name();
+    for dir in extra_dirs {
+        if !dir.is_dir() {
+            continue;
+        }
+        let mut candidates = vec![
+            dir.join(m.name),
+            dir.join("bin").join(m.name),
+        ];
+        if !folder.is_empty() {
+            candidates.push(dir.join(folder).join(m.name));
+            candidates.push(dir.join("bin").join(folder).join(m.name));
+        }
+        if let Some(l) = leaf {
+            candidates.push(dir.join(l));
+        }
+        for cand in candidates {
+            if cand.is_file() {
+                if let Some(h) = file_sha256_hex(&cand) {
+                    if h.eq_ignore_ascii_case(m.sha256) {
+                        return Some(cand);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn link_from_extra_dirs(root: &Path, extra_dirs: &[std::path::PathBuf]) {
+    if extra_dirs.is_empty() {
+        return;
+    }
+    for pkg in PACKAGES {
+        let dir = package_dir(root, pkg);
+        for m in pkg.members {
+            let dst = dir.join(m.name);
+            let valid = dst.is_file()
+                && file_sha256_hex(&dst).is_some_and(|h| h.eq_ignore_ascii_case(m.sha256));
+            if valid {
+                continue;
+            }
+            if let Some(src) = find_matching_member(extra_dirs, pkg.folder, m) {
+                if let Some(parent) = dst.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                if dst.exists() {
+                    let _ = fs::remove_file(&dst);
+                }
+                if fs::hard_link(&src, &dst).is_err() {
+                    let _ = fs::copy(&src, &dst);
+                }
+            }
+        }
+    }
+}
+
 pub fn check_all(root: &Path) -> Vec<RuntimeStatus> {
+    let extra_dirs = read_runtime_dirs(root);
+    link_from_extra_dirs(root, &extra_dirs);
     PACKAGES
         .iter()
         .map(|pkg| {

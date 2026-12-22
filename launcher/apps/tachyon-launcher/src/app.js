@@ -3416,6 +3416,49 @@ function renderContent() {
     rtHead.append(rtTitle, rtBtns);
     root.appendChild(rtHead);
 
+    const rtDirsBox = document.createElement('div');
+    rtDirsBox.className = 'path-row';
+    rtDirsBox.style.marginBottom = '10px';
+    const rtDirsMeta = document.createElement('div');
+    rtDirsMeta.className = 'path-meta';
+    const rtDirs = (S.options.runtime_dirs || '').split(';').map(s => s.trim()).filter(Boolean);
+    const rtDirsTitle = document.createElement('div');
+    rtDirsTitle.className = 'path-name';
+    rtDirsTitle.textContent = L('Папки с компонентами (подстановка без дублирования)', 'Local component folders (linked without duplicating)');
+    const rtDirsList = document.createElement('div');
+    rtDirsList.className = 'quick-row';
+    rtDirsList.style.marginTop = '4px';
+    rtDirsList.style.flexWrap = 'wrap';
+    if (rtDirs.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'path-val';
+      empty.textContent = L('Можно указать папки другого лаунчера или общую папку с DLL — совпадения по SHA-256 подключатся автоматически.', 'Add folders with existing DLLs — SHA-256 matches will be hard-linked automatically.');
+      rtDirsList.appendChild(empty);
+    } else {
+      rtDirs.forEach(dir => {
+        const chip = document.createElement('span');
+        chip.className = 'def-pill';
+        chip.style.display = 'inline-flex';
+        chip.style.alignItems = 'center';
+        chip.style.gap = '6px';
+        chip.style.textTransform = 'none';
+        chip.textContent = dir;
+        const rm = document.createElement('button');
+        rm.textContent = '×';
+        rm.style.cssText = 'background:none;border:0;color:inherit;cursor:pointer;font-weight:700;padding:0 2px;font-size:13px;';
+        rm.onclick = () => sendIpc({ cmd: 'remove_runtime_dir', path: dir });
+        chip.appendChild(rm);
+        rtDirsList.appendChild(chip);
+      });
+    }
+    rtDirsMeta.append(rtDirsTitle, rtDirsList);
+    const addDirBtn = document.createElement('button');
+    addDirBtn.className = 'btn-sec';
+    addDirBtn.textContent = L('+ Добавить папку', '+ Add folder');
+    addDirBtn.onclick = () => sendIpc({ cmd: 'pick_runtime_dir' });
+    rtDirsBox.append(rtDirsMeta, addDirBtn);
+    root.appendChild(rtDirsBox);
+
     if (S.rt_err) {
       const errBox = document.createElement('div');
       errBox.className = 'path-row';
@@ -3858,6 +3901,10 @@ window.__onMods = mods => {
 window.__onExtraModsDir = dir => {
   S.options.extra_mods_dir = dir;
   if (S.tab === 'mods') renderContent();
+};
+window.__onRuntimeDirs = dirs => {
+  S.options.runtime_dirs = dirs;
+  if (S.tab === 'system' && S.sysSubtab === 'runtimes') renderContent();
 };
 window.__onRuntimesUpdate = list => {
   S.runtimes = list;

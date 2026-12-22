@@ -198,6 +198,9 @@ pub fn run(
         jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()));
     let seen = Mutex::new(HashSet::new());
     let total = Mutex::new(Tally::default());
+    let progress_path = std::env::var_os("LARP_PRECOMPILE_PROGRESS").map(PathBuf::from);
+    let mut prev_done = 0usize;
+    let mut prev_translated = 0usize;
     for root in &paths {
         for entry in walkdir::WalkDir::new(root)
             .into_iter()
@@ -210,7 +213,13 @@ pub fn run(
                 continue;
             };
             let jobs = sources(&data);
+            if jobs.is_empty() {
+                continue;
+            }
+            let file_total = jobs.len();
             let next = AtomicUsize::new(0);
+            let done_file = AtomicUsize::new(0);
+            let trans_file = AtomicUsize::new(0);
             let named = AtomicUsize::new(0);
             std::thread::scope(|s| {
                 for _ in 0..threads.min(jobs.len()) {
@@ -232,12 +241,27 @@ pub fn run(
                                 .flatten(),
                         };
                         while let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                            let before_tr = t.translated;
                             translate(job, entry.path(), &seen, &mut t, &mut checks);
+                            if t.translated > before_tr {
+                                trans_file.fetch_add(t.translated - before_tr, Ordering::Relaxed);
+                            }
+                            let d = done_file.fetch_add(1, Ordering::Relaxed) + 1;
+                            if let Some(ref p) = progress_path {
+                                if d % 32 == 0 || d == file_total {
+                                    let tot = prev_done + file_total;
+                                    let cur = prev_done + d;
+                                    let tr = prev_translated + trans_file.load(Ordering::Relaxed);
+                                    let _ = std::fs::write(p, format!("translate\t{cur}\t{tot}\t0\t{tr}\n"));
+                                }
+                            }
                         }
                         lock(&total).merge(t);
                     });
                 }
             });
+            prev_done += file_total;
+            prev_translated += trans_file.load(Ordering::Relaxed);
         }
     }
     let t = total.into_inner().unwrap_or_else(|e| e.into_inner());

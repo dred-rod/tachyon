@@ -1990,26 +1990,52 @@ fn main() -> anyhow::Result<()> {
                                     .arg(&game_dir)
                                     .arg("--pipelines")
                                     .env("LARP_CACHE_DIR", &cache_dir)
+                                    .env("LARP_PRECOMPILE_PROGRESS", &progress)
                                     .stdin(Stdio::null())
                                     .stdout(Stdio::null())
                                     .stderr(Stdio::piped());
                                 #[cfg(windows)]
                                 cmd.creation_flags(0x0800_0000);
-                                match cmd.output() {
-                                    Ok(out) if out.status.success() => true,
-                                    Ok(out) => {
-                                        let err_tail = String::from_utf8_lossy(&out.stderr)
-                                            .lines()
-                                            .rfind(|l| l.contains("Error:") || l.contains("error"))
-                                            .map(|l| l.trim().to_string());
-                                        let msg = err_tail.unwrap_or_else(|| {
-                                            let code = out.status.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
-                                            format!("Translate завершился с кодом {code}")
-                                        });
-                                        if let Ok(js) = serde_json::to_string(&msg) {
-                                            send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
+                                match cmd.spawn() {
+                                    Ok(mut child) => {
+                                        loop {
+                                            if let Ok(raw) = fs::read_to_string(&progress) {
+                                                let cols: Vec<&str> = raw.trim().split('\t').collect();
+                                                let done: u64 = cols.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                                let total: u64 = cols.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                                let cached: u64 = cols.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                                let pipes: u64 = cols.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                                send_js(
+                                                    &proxy_sh,
+                                                    format!(
+                                                        "window.__onPrepStats({{\"stage\":\"translate\",\"done\":{done},\"total\":{total},\"cached\":{cached},\"pipelines\":{pipes}}})"
+                                                    ),
+                                                );
+                                            }
+                                            if let Ok(Some(st)) = child.try_wait() {
+                                                if !st.success() {
+                                                    let mut err_buf = String::new();
+                                                    if let Some(mut se) = child.stderr.take() {
+                                                        use std::io::Read;
+                                                        let _ = se.read_to_string(&mut err_buf);
+                                                    }
+                                                    let err_tail = err_buf
+                                                        .lines()
+                                                        .rfind(|l| l.contains("Error:") || l.contains("error"))
+                                                        .map(|l| l.trim().to_string());
+                                                    let msg = err_tail.unwrap_or_else(|| {
+                                                        let code = st.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
+                                                        format!("Translate завершился с кодом {code}")
+                                                    });
+                                                    if let Ok(js) = serde_json::to_string(&msg) {
+                                                        send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
+                                                    }
+                                                    break false;
+                                                }
+                                                break true;
+                                            }
+                                            thread::sleep(Duration::from_millis(250));
                                         }
-                                        false
                                     }
                                     Err(e) => {
                                         if let Ok(js) = serde_json::to_string(&format!("Ошибка translate: {e}")) {

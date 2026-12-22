@@ -3149,16 +3149,29 @@ function renderContent() {
 
       const shBusy = S.launch_state === 'checking' || S.launch_state === 'running';
       const shOk = S.shader_files > 0 || S.shaders_ready;
+      const shPct = S.prep && S.prep.total > 0 ? Math.min(100, Math.round(S.prep.done * 100 / S.prep.total)) : 0;
       const shDesc = shBusy
-        ? (S.prep && S.prep.total > 0 ? `${S.launch_msg} (${S.prep.done}/${S.prep.total})` : S.launch_msg)
+        ? (S.prep && S.prep.total > 0 ? `${S.launch_msg} · ${S.prep.done} / ${S.prep.total} (${shPct}%)` : S.launch_msg)
         : (S.shader_files > 0 ? `${S.shader_files} ${T('files')} · ${S.shader_mb.toFixed(1)} MB` : (shOk ? L('Готово', 'Ready') : L('Не проверено', 'Not prepared')));
-      main.appendChild(statusRow(
+      const shRow = statusRow(
         L('Шейдеры', 'Shaders'),
         shDesc,
         shOk,
         shBusy ? L('Подготовка…', 'Preparing…') : T('prepShaders'),
         () => { if (!shBusy) sendIpc({ cmd: 'prepare_shaders', play_after: false }); }
-      ));
+      );
+      if (shBusy) {
+        const valEl = shRow.querySelector('.path-val');
+        if (valEl) valEl.id = 'prep-inline-stat';
+        const metaEl = shRow.querySelector('.path-meta');
+        if (metaEl) {
+          const bar = document.createElement('div');
+          bar.className = 'prep-bar';
+          bar.innerHTML = `<div class="prep-fill" id="prep-inline-fill" style="width:${S.prep && S.prep.total > 0 ? shPct : 12}%"></div>`;
+          metaEl.appendChild(bar);
+        }
+      }
+      main.appendChild(shRow);
       main.appendChild(statusRow(
         L('Папка игры', 'Game folder'),
         S.game_dir || T('gameNotSet'),
@@ -3492,6 +3505,10 @@ function formatStatusText() {
   if ((S.launch_state === 'checking' || S.launch_state === 'running') && S.launch_started) {
     const sec = Math.floor((Date.now() - S.launch_started) / 1000);
     const tStr = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    if (S.prep && S.prep.total > 0) {
+      const pct = Math.min(100, Math.round(S.prep.done * 100 / S.prep.total));
+      return `${S.launch_msg} · ${S.prep.done}/${S.prep.total} (${pct}%) · ${tStr}`;
+    }
     return `${S.launch_msg} · ${tStr}`;
   }
   if (S.launch_state === 'idle') return !S.game_exe_ok ? T('pickGame') : (isSystemReady() ? T('readyPlay') : T('setupNeeded'));
@@ -3922,7 +3939,18 @@ window.__onShadersDone = data => {
 };
 window.__onPrepStats = stats => {
   S.prep = stats;
-  if (S.tab === 'system' || S.tab === 'settings') renderContent();
+  const pct = stats && stats.total > 0 ? Math.min(100, Math.round(stats.done * 100 / stats.total)) : 0;
+  const statEl = document.getElementById('prep-inline-stat');
+  const fillEl = document.getElementById('prep-inline-fill');
+  if (statEl) {
+    statEl.textContent = stats && stats.total > 0 ? `${S.launch_msg} · ${stats.done} / ${stats.total} (${pct}%)` : S.launch_msg;
+  }
+  if (fillEl && stats && stats.total > 0) {
+    fillEl.style.width = `${pct}%`;
+  }
+  const st = document.getElementById('status-text');
+  if (st) st.textContent = formatStatusText();
+  if (!statEl && (S.tab === 'system' || S.tab === 'settings')) renderContent();
 };
 
 document.getElementById('win-min').onclick = () => sendIpc({ cmd: 'minimize' });

@@ -345,7 +345,30 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
 .support-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .support-modal-title{font:700 16px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#fff}
 .support-modal-body{font:400 13.5px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#9eb8ce;margin-bottom:16px}
-.support-modal-foot{display:flex;justify-content:flex-end}
+.support-modal-foot{display:flex;justify-content:flex-end;gap:10px}
+.upd-ver-badge{
+  display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;
+  background:rgba(100,210,255,.14);border:1px solid rgba(100,210,255,.32);
+  color:#8dd7ff;font:600 12px "Segoe UI Variable Text","Segoe UI",sans-serif;
+}
+.upd-notes{
+  border-radius:10px;border:1px solid rgba(100,210,255,.16);background:rgba(6,16,28,.55);
+  padding:10px 12px;margin-bottom:16px;font:400 12.5px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;
+  color:#d6e3ef;white-space:pre-wrap;max-height:220px;overflow-y:auto;
+}
+.upd-prog{margin-bottom:16px}
+.upd-prog-label{
+  display:flex;justify-content:space-between;font:600 12.5px "Segoe UI Variable Text","Segoe UI",sans-serif;
+  color:#cbe4f7;margin-bottom:6px;
+}
+.btn-upd-primary{
+  appearance:none;border:0;border-radius:10px;height:34px;padding:0 16px;cursor:pointer;
+  font:600 13px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#03131d;
+  background:linear-gradient(135deg,#64d2ff 0%,#0a84ff 100%);
+  box-shadow:0 4px 14px rgba(10,132,255,.28);transition:filter .12s;
+}
+.btn-upd-primary:hover:not(:disabled){filter:brightness(1.08)}
+.btn-upd-primary:disabled{opacity:.55;cursor:default}
 </style>
 </head>
 <body>
@@ -398,6 +421,27 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
       <div class="support-modal-body" id="support-body"></div>
       <div class="support-modal-foot">
         <button class="btn-sec" id="support-close" type="button"></button>
+      </div>
+    </div>
+  </div>
+  <div class="support-modal-bg" id="update-modal">
+    <div class="support-modal" role="dialog" aria-modal="true">
+      <div class="support-modal-head">
+        <div class="support-modal-title" id="upd-modal-title"></div>
+        <span class="upd-ver-badge" id="upd-modal-ver"></span>
+      </div>
+      <div class="support-modal-body" id="upd-modal-desc"></div>
+      <div class="upd-notes" id="upd-modal-notes" style="display:none"></div>
+      <div class="upd-prog" id="upd-modal-prog" style="display:none">
+        <div class="upd-prog-label">
+          <span id="upd-prog-text"></span>
+          <span id="upd-prog-pct">0%</span>
+        </div>
+        <div class="prog-track"><div class="prog-fill" id="upd-prog-fill" style="width:0%"></div></div>
+      </div>
+      <div class="support-modal-foot">
+        <button class="btn-sec" id="upd-btn-cancel" type="button"></button>
+        <button class="btn-upd-primary" id="upd-btn-action" type="button" style="display:none"></button>
       </div>
     </div>
   </div>

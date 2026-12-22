@@ -31,6 +31,7 @@ const UI_LOC = {
     logsAll: 'Все', logsErr: 'Ошибки', logsWarn: 'Предупреждения', logsFilter: 'Фильтр строк...', logsFolder: 'Папка логов',
     autoscroll: 'Автопрокрутка', refresh: 'Обновить', copy: 'Копировать', clear: 'Очистить', openLog: 'Открыть play.log', consoleEmpty: 'Консоль пуста',
     supportBtn: 'Поддержать', supportTitle: 'Поддержать разработку', supportSoon: 'Реквизиты (криптокошельки) появятся здесь позже.', supportClose: 'Закрыть',
+    updTitle: 'Обновление Tachyon', updBtn: 'Обновить', updCancel: 'Отмена', updRecheck: 'Проверить', updDownloading: 'Скачивание обновления…', updInstalling: 'Распаковка и установка…', updRestarting: 'Перезапуск лаунчера…', updNoNotes: 'Описание изменений не указано.',
   },
   en: {
     sys: 'System', preset: 'Preset', game: 'Game', ready: 'Ready to play', readyPlay: 'Ready to play',
@@ -51,15 +52,16 @@ const UI_LOC = {
     logsAll: 'All', logsErr: 'Errors', logsWarn: 'Warnings', logsFilter: 'Filter lines...', logsFolder: 'Open Logs Folder',
     autoscroll: 'Auto-scroll', refresh: 'Refresh', copy: 'Copy', clear: 'Clear', openLog: 'Open play.log', consoleEmpty: 'Console is empty',
     supportBtn: 'Support', supportTitle: 'Support development', supportSoon: 'Crypto wallet addresses will be added here soon.', supportClose: 'Close',
+    updTitle: 'Tachyon Update', updBtn: 'Update', updCancel: 'Cancel', updRecheck: 'Check', updDownloading: 'Downloading update…', updInstalling: 'Extracting and installing…', updRestarting: 'Restarting launcher…', updNoNotes: 'No changelog provided.',
   },
-  de: { sys: 'System', preset: 'Voreinstellung', game: 'Spiel', ready: 'Spielbereit', playBtn: 'SPIELEN', prepShaders: 'Shader vorbereiten', prepPlay: 'Vorbereiten & spielen', clearCache: 'Cache leeren', qualityPreset: 'Qualitätsvoreinstellung', subGraphics: 'Grafik', subDisplay: 'Anzeige', subControls: 'Steuerung', subInterface: 'Oberfläche', subAdvanced: 'Erweitert', subFolders: 'Ordner', searchSettings: 'Einstellungen suchen...', logsAll: 'Alle', logsErr: 'Fehler', logsWarn: 'Warnungen', refresh: 'Aktualisieren', copy: 'Kopieren', clear: 'Leeren', supportBtn: 'Unterstützen', supportTitle: 'Entwicklung unterstützen', supportSoon: 'Krypto-Adressen werden hier bald hinzugefügt.', supportClose: 'Schließen' },
-  es: { sys: 'Sistema', preset: 'Preajuste', game: 'Juego', ready: 'Listo para jugar', playBtn: 'JUGAR', prepShaders: 'Preparar shaders', prepPlay: 'Preparar y jugar', clearCache: 'Limpiar caché', qualityPreset: 'Preajuste de calidad', subGraphics: 'Gráficos', subDisplay: 'Pantalla', subControls: 'Controles', subInterface: 'Interfaz', subAdvanced: 'Avanzado', subFolders: 'Carpetas', searchSettings: 'Buscar ajustes...', logsAll: 'Todo', logsErr: 'Errores', logsWarn: 'Avisos', refresh: 'Actualizar', copy: 'Copiar', clear: 'Limpiar', supportBtn: 'Apoyar', supportTitle: 'Apoyar el desarrollo', supportSoon: 'Las direcciones cripto se añadirán aquí pronto.', supportClose: 'Cerrar' },
-  fr: { sys: 'Système', preset: 'Préréglage', game: 'Jeu', ready: 'Prêt à jouer', playBtn: 'JOUER', prepShaders: 'Préparer les shaders', prepPlay: 'Préparer et jouer', clearCache: 'Vider le cache', qualityPreset: 'Préréglage qualité', subGraphics: 'Graphismes', subDisplay: 'Affichage', subControls: 'Contrôles', subInterface: 'Interface', subAdvanced: 'Avancé', subFolders: 'Dossiers', searchSettings: 'Rechercher...', logsAll: 'Tout', logsErr: 'Erreurs', logsWarn: 'Avertissements', refresh: 'Actualiser', copy: 'Copier', clear: 'Effacer', supportBtn: 'Soutenir', supportTitle: 'Soutenir le projet', supportSoon: 'Les adresses crypto seront ajoutées ici bientôt.', supportClose: 'Fermer' },
-  pl: { sys: 'System', preset: 'Profil', game: 'Gra', ready: 'Gotowe do gry', playBtn: 'GRAJ', prepShaders: 'Przygotuj shadery', prepPlay: 'Przygotuj i graj', clearCache: 'Wyczyść pamięć', qualityPreset: 'Profil jakości', subGraphics: 'Grafika', subDisplay: 'Ekran', subControls: 'Sterowanie', subInterface: 'Interfejs', subAdvanced: 'Zaawansowane', subFolders: 'Foldery', searchSettings: 'Szukaj ustawień...', logsAll: 'Wszystko', logsErr: 'Błędy', logsWarn: 'Ostrzeżenia', refresh: 'Odśwież', copy: 'Kopiuj', clear: 'Wyczyść', supportBtn: 'Wesprzyj', supportTitle: 'Wesprzyj rozwój', supportSoon: 'Adresy krypto pojawią się tutaj wkrótce.', supportClose: 'Zamknij' },
-  'pt-BR': { sys: 'Sistema', preset: 'Predefinição', game: 'Jogo', ready: 'Pronto para jogar', playBtn: 'JOGAR', prepShaders: 'Preparar shaders', prepPlay: 'Preparar e jogar', clearCache: 'Limpar cache', qualityPreset: 'Predefinição de qualidade', subGraphics: 'Gráficos', subDisplay: 'Tela', subControls: 'Controles', subInterface: 'Interface', subAdvanced: 'Avançado', subFolders: 'Pastas', searchSettings: 'Buscar ajustes...', logsAll: 'Tudo', logsErr: 'Erros', logsWarn: 'Avisos', refresh: 'Atualizar', copy: 'Copiar', clear: 'Limpar', supportBtn: 'Apoiar', supportTitle: 'Apoiar o projeto', supportSoon: 'As carteiras cripto serão adicionadas em breve.', supportClose: 'Fechar' },
-  tr: { sys: 'Sistem', preset: 'Ön ayar', game: 'Oyun', ready: 'Oynamaya hazır', playBtn: 'OYNA', prepShaders: 'Gölgelendiricileri hazırla', prepPlay: 'Hazırla ve oyna', clearCache: 'Önbelleği temizle', qualityPreset: 'Kalite ön ayarı', subGraphics: 'Grafik', subDisplay: 'Ekran', subControls: 'Kontroller', subInterface: 'Arayüz', subAdvanced: 'Gelişmiş', subFolders: 'Klasörler', searchSettings: 'Ayar ara...', logsAll: 'Tümü', logsErr: 'Hatalar', logsWarn: 'Uyarılar', refresh: 'Yenile', copy: 'Kopyala', clear: 'Temizle', supportBtn: 'Destekle', supportTitle: 'Geliştirmeyi destekle', supportSoon: 'Kripto cüzdan adresleri yakında buraya eklenecek.', supportClose: 'Kapat' },
-  'zh-CN': { sys: '系统', preset: '预设', game: '游戏', ready: '准备就绪', playBtn: '开始游戏', prepShaders: '预编译着色器', prepPlay: '准备并开始', clearCache: '清除缓存', qualityPreset: '画质预设', subGraphics: '图形', subDisplay: '显示', subControls: '控制', subInterface: '界面', subAdvanced: '高级', subFolders: '文件夹', searchSettings: '搜索设置...', logsAll: '全部', logsErr: '错误', logsWarn: '警告', refresh: '刷新', copy: '复制', clear: '清空', supportBtn: '支持作者', supportTitle: '支持开发', supportSoon: '加密货币捐赠地址将在稍后添加到此处。', supportClose: '关闭' },
-  'zh-TW': { sys: '系統', preset: '預設', game: '遊戲', ready: '準備就緒', playBtn: '開始遊戲', prepShaders: '預編譯著色器', prepPlay: '準備並開始', clearCache: '清除快取', qualityPreset: '畫質預設', subGraphics: '圖形', subDisplay: '顯示', subControls: '控制', subInterface: '介面', subAdvanced: '進階', subFolders: '資料夾', searchSettings: '搜尋設定...', logsAll: '全部', logsErr: '錯誤', logsWarn: '警告', refresh: '重新整理', copy: '複製', clear: '清除', supportBtn: '支持作者', supportTitle: '支持開發', supportSoon: '加密貨幣捐贈地址將在稍後新增至此處。', supportClose: '關閉' },
+  de: { sys: 'System', preset: 'Voreinstellung', game: 'Spiel', ready: 'Spielbereit', playBtn: 'SPIELEN', prepShaders: 'Shader vorbereiten', prepPlay: 'Vorbereiten & spielen', clearCache: 'Cache leeren', qualityPreset: 'Qualitätsvoreinstellung', subGraphics: 'Grafik', subDisplay: 'Anzeige', subControls: 'Steuerung', subInterface: 'Oberfläche', subAdvanced: 'Erweitert', subFolders: 'Ordner', searchSettings: 'Einstellungen suchen...', logsAll: 'Alle', logsErr: 'Fehler', logsWarn: 'Warnungen', refresh: 'Aktualisieren', copy: 'Kopieren', clear: 'Leeren', supportBtn: 'Unterstützen', supportTitle: 'Entwicklung unterstützen', supportSoon: 'Krypto-Adressen werden hier bald hinzugefügt.', supportClose: 'Schließen', updTitle: 'Tachyon-Update', updBtn: 'Aktualisieren', updCancel: 'Abbrechen', updRecheck: 'Prüfen', updDownloading: 'Update wird heruntergeladen…', updInstalling: 'Wird entpackt und installiert…', updRestarting: 'Launcher wird neu gestartet…', updNoNotes: 'Keine Änderungsliste angegeben.' },
+  es: { sys: 'Sistema', preset: 'Preajuste', game: 'Juego', ready: 'Listo para jugar', playBtn: 'JUGAR', prepShaders: 'Preparar shaders', prepPlay: 'Preparar y jugar', clearCache: 'Limpiar caché', qualityPreset: 'Preajuste de calidad', subGraphics: 'Gráficos', subDisplay: 'Pantalla', subControls: 'Controles', subInterface: 'Interfaz', subAdvanced: 'Avanzado', subFolders: 'Carpetas', searchSettings: 'Buscar ajustes...', logsAll: 'Todo', logsErr: 'Errores', logsWarn: 'Avisos', refresh: 'Actualizar', copy: 'Copiar', clear: 'Limpiar', supportBtn: 'Apoyar', supportTitle: 'Apoyar el desarrollo', supportSoon: 'Las direcciones cripto se añadirán aquí pronto.', supportClose: 'Cerrar', updTitle: 'Actualización de Tachyon', updBtn: 'Actualizar', updCancel: 'Cancelar', updRecheck: 'Comprobar', updDownloading: 'Descargando actualización…', updInstalling: 'Extrayendo e instalando…', updRestarting: 'Reiniciando lanzador…', updNoNotes: 'Sin lista de cambios.' },
+  fr: { sys: 'Système', preset: 'Préréglage', game: 'Jeu', ready: 'Prêt à jouer', playBtn: 'JOUER', prepShaders: 'Préparer les shaders', prepPlay: 'Préparer et jouer', clearCache: 'Vider le cache', qualityPreset: 'Préréglage qualité', subGraphics: 'Graphismes', subDisplay: 'Affichage', subControls: 'Contrôles', subInterface: 'Interface', subAdvanced: 'Avancé', subFolders: 'Dossiers', searchSettings: 'Rechercher...', logsAll: 'Tout', logsErr: 'Erreurs', logsWarn: 'Avertissements', refresh: 'Actualiser', copy: 'Copier', clear: 'Effacer', supportBtn: 'Soutenir', supportTitle: 'Soutenir le projet', supportSoon: 'Les adresses crypto seront ajoutées ici bientôt.', supportClose: 'Fermer', updTitle: 'Mise à jour Tachyon', updBtn: 'Mettre à jour', updCancel: 'Annuler', updRecheck: 'Vérifier', updDownloading: 'Téléchargement…', updInstalling: 'Extraction et installation…', updRestarting: 'Redémarrage du lanceur…', updNoNotes: 'Aucune note de version.' },
+  pl: { sys: 'System', preset: 'Profil', game: 'Gra', ready: 'Gotowe do gry', playBtn: 'GRAJ', prepShaders: 'Przygotuj shadery', prepPlay: 'Przygotuj i graj', clearCache: 'Wyczyść pamięć', qualityPreset: 'Profil jakości', subGraphics: 'Grafika', subDisplay: 'Ekran', subControls: 'Sterowanie', subInterface: 'Interfejs', subAdvanced: 'Zaawansowane', subFolders: 'Foldery', searchSettings: 'Szukaj ustawień...', logsAll: 'Wszystko', logsErr: 'Błędy', logsWarn: 'Ostrzeżenia', refresh: 'Odśwież', copy: 'Kopiuj', clear: 'Wyczyść', supportBtn: 'Wesprzyj', supportTitle: 'Wesprzyj rozwój', supportSoon: 'Adresy krypto pojawią się tutaj wkrótce.', supportClose: 'Zamknij', updTitle: 'Aktualizacja Tachyon', updBtn: 'Aktualizuj', updCancel: 'Anuluj', updRecheck: 'Sprawdź', updDownloading: 'Pobieranie aktualizacji…', updInstalling: 'Rozpakowywanie i instalacja…', updRestarting: 'Ponowne uruchamianie…', updNoNotes: 'Brak opisu zmian.' },
+  'pt-BR': { sys: 'Sistema', preset: 'Predefinição', game: 'Jogo', ready: 'Pronto para jogar', playBtn: 'JOGAR', prepShaders: 'Preparar shaders', prepPlay: 'Preparar e jogar', clearCache: 'Limpar cache', qualityPreset: 'Predefinição de qualidade', subGraphics: 'Gráficos', subDisplay: 'Tela', subControls: 'Controles', subInterface: 'Interface', subAdvanced: 'Avançado', subFolders: 'Pastas', searchSettings: 'Buscar ajustes...', logsAll: 'Tudo', logsErr: 'Erros', logsWarn: 'Avisos', refresh: 'Atualizar', copy: 'Copiar', clear: 'Limpar', supportBtn: 'Apoiar', supportTitle: 'Apoiar o projeto', supportSoon: 'As carteiras cripto serão adicionadas em breve.', supportClose: 'Fechar', updTitle: 'Atualização do Tachyon', updBtn: 'Atualizar', updCancel: 'Cancelar', updRecheck: 'Verificar', updDownloading: 'Baixando atualização…', updInstalling: 'Extraindo e instalando…', updRestarting: 'Reiniciando lançador…', updNoNotes: 'Nenhuma nota de versão.' },
+  tr: { sys: 'Sistem', preset: 'Ön ayar', game: 'Oyun', ready: 'Oynamaya hazır', playBtn: 'OYNA', prepShaders: 'Gölgelendiricileri hazırla', prepPlay: 'Hazırla ve oyna', clearCache: 'Önbelleği temizle', qualityPreset: 'Kalite ön ayarı', subGraphics: 'Grafik', subDisplay: 'Ekran', subControls: 'Kontroller', subInterface: 'Arayüz', subAdvanced: 'Gelişmiş', subFolders: 'Klasörler', searchSettings: 'Ayar ara...', logsAll: 'Tümü', logsErr: 'Hatalar', logsWarn: 'Uyarılar', refresh: 'Yenile', copy: 'Kopyala', clear: 'Temizle', supportBtn: 'Destekle', supportTitle: 'Geliştirmeyi destekle', supportSoon: 'Kripto cüzdan adresleri yakında buraya eklenecek.', supportClose: 'Kapat', updTitle: 'Tachyon Güncellemesi', updBtn: 'Güncelle', updCancel: 'İptal', updRecheck: 'Kontrol et', updDownloading: 'Güncelleme indiriliyor…', updInstalling: 'Çıkarılıyor ve kuruluyor…', updRestarting: 'Başlatıcı yeniden başlatılıyor…', updNoNotes: 'Değişiklik notu yok.' },
+  'zh-CN': { sys: '系统', preset: '预设', game: '游戏', ready: '准备就绪', playBtn: '开始游戏', prepShaders: '预编译着色器', prepPlay: '准备并开始', clearCache: '清除缓存', qualityPreset: '画质预设', subGraphics: '图形', subDisplay: '显示', subControls: '控制', subInterface: '界面', subAdvanced: '高级', subFolders: '文件夹', searchSettings: '搜索设置...', logsAll: '全部', logsErr: '错误', logsWarn: '警告', refresh: '刷新', copy: '复制', clear: '清空', supportBtn: '支持作者', supportTitle: '支持开发', supportSoon: '加密货币捐赠地址将在稍后添加到此处。', supportClose: '关闭', updTitle: 'Tachyon 更新', updBtn: '更新', updCancel: '取消', updRecheck: '检查更新', updDownloading: '正在下载更新…', updInstalling: '正在解压并安装…', updRestarting: '正在重启启动器…', updNoNotes: '暂无更新日志。' },
+  'zh-TW': { sys: '系統', preset: '預設', game: '遊戲', ready: '準備就緒', playBtn: '開始遊戲', prepShaders: '預編譯著色器', prepPlay: '準備並開始', clearCache: '清除快取', qualityPreset: '畫質預設', subGraphics: '圖形', subDisplay: '顯示', subControls: '控制', subInterface: '介面', subAdvanced: '進階', subFolders: '資料夾', searchSettings: '搜尋設定...', logsAll: '全部', logsErr: '錯誤', logsWarn: '警告', refresh: '重新整理', copy: '複製', clear: '清除', supportBtn: '支持作者', supportTitle: '支持開發', supportSoon: '加密貨幣捐贈地址將在稍後新增至此處。', supportClose: '關閉', updTitle: 'Tachyon 更新', updBtn: '更新', updCancel: '取消', updRecheck: '檢查更新', updDownloading: '正在下載更新…', updInstalling: '正在解壓並安裝…', updRestarting: '正在重新啟動啟動器…', updNoNotes: '暫無更新日誌。' },
 };
 const activeLang = () => {
   const l = S.options.launcher_language || 'auto';
@@ -2226,15 +2228,150 @@ function renderVersionBadge() {
     ? `${L('Доступно обновление', 'Update available')} v${upd.latest}`
     : L('Проверить обновления', 'Check for updates');
   verEl.onclick = () => {
-    S.tab = 'system';
-    S.sysSubtab = 'status';
-    S.updateChecking = true;
-    S.updateManual = true;
-    renderTabs();
-    renderContent();
-    sendIpc({ cmd: 'check_updates' });
+    openUpdateModal();
+    if (!S.updateChecking && !S.updateInstalling) {
+      S.updateChecking = true;
+      S.updateManual = true;
+      renderUpdateModal();
+      sendIpc({ cmd: 'check_updates' });
+    }
   };
 }
+
+function openUpdateModal() {
+  const modal = document.getElementById('update-modal');
+  if (!modal) return;
+  modal.classList.add('open');
+  renderUpdateModal();
+}
+
+function renderUpdateModal() {
+  const modal = document.getElementById('update-modal');
+  if (!modal || !modal.classList.contains('open')) return;
+  const titleEl = document.getElementById('upd-modal-title');
+  const verBadge = document.getElementById('upd-modal-ver');
+  const descEl = document.getElementById('upd-modal-desc');
+  const notesEl = document.getElementById('upd-modal-notes');
+  const progEl = document.getElementById('upd-modal-prog');
+  const progText = document.getElementById('upd-prog-text');
+  const progPct = document.getElementById('upd-prog-pct');
+  const progFill = document.getElementById('upd-prog-fill');
+  const cancelBtn = document.getElementById('upd-btn-cancel');
+  const actionBtn = document.getElementById('upd-btn-action');
+
+  const upd = S.updateInfo;
+  const verNow = (upd && upd.current) || S.version || '0.1.0';
+  titleEl.textContent = T('updTitle');
+  verBadge.textContent = (upd && upd.status === 'available' && upd.latest)
+    ? `v${verNow} → v${upd.latest}`
+    : `v${verNow}`;
+
+  if (S.updateInstalling) {
+    const p = S.updateProgress || { stage: 'downloading', pct: 0, received: 0, total: 0 };
+    descEl.textContent = '';
+    notesEl.style.display = 'none';
+    progEl.style.display = 'block';
+    let label = T('updDownloading');
+    if (p.stage === 'installing') label = T('updInstalling');
+    else if (p.stage === 'restarting') label = T('updRestarting');
+    if (p.stage === 'downloading' && p.total > 0) {
+      const rMb = (p.received / (1024 * 1024)).toFixed(1);
+      const tMb = (p.total / (1024 * 1024)).toFixed(1);
+      label += ` (${rMb} / ${tMb} MB)`;
+    }
+    progText.textContent = label;
+    progPct.textContent = `${p.pct || 0}%`;
+    progFill.style.width = `${p.pct || 0}%`;
+    cancelBtn.disabled = true;
+    cancelBtn.textContent = T('updCancel');
+    actionBtn.style.display = 'none';
+    return;
+  }
+
+  progEl.style.display = 'none';
+  cancelBtn.disabled = false;
+  cancelBtn.textContent = T('updCancel');
+  cancelBtn.onclick = () => modal.classList.remove('open');
+  modal.onclick = e => { if (e.target === modal && !S.updateInstalling) modal.classList.remove('open'); };
+
+  if (S.updateChecking) {
+    descEl.textContent = L('Проверка обновлений…', 'Checking for updates…');
+    notesEl.style.display = 'none';
+    actionBtn.style.display = 'none';
+    return;
+  }
+
+  if (S.updateError) {
+    descEl.textContent = `${L('Ошибка обновления', 'Update failed')}: ${S.updateError}`;
+    notesEl.style.display = 'none';
+    actionBtn.style.display = 'inline-flex';
+    actionBtn.textContent = T('updRecheck');
+    actionBtn.onclick = () => {
+      S.updateError = null;
+      S.updateChecking = true;
+      renderUpdateModal();
+      sendIpc({ cmd: 'check_updates' });
+    };
+    return;
+  }
+
+  if (upd && upd.status === 'available' && upd.latest) {
+    descEl.textContent = `${L('Доступна новая версия', 'New version available')} v${upd.latest}.`;
+    notesEl.style.display = 'block';
+    notesEl.textContent = (upd.notes && upd.notes.trim()) ? upd.notes.trim() : T('updNoNotes');
+    actionBtn.style.display = 'inline-flex';
+    actionBtn.textContent = T('updBtn');
+    actionBtn.onclick = () => {
+      if (upd.download_url) {
+        S.updateInstalling = true;
+        S.updateError = null;
+        S.updateProgress = { stage: 'downloading', pct: 0, received: 0, total: 0 };
+        renderUpdateModal();
+        sendIpc({ cmd: 'install_update', url: upd.download_url, asset_name: upd.asset_name || null });
+      } else if (upd.url) {
+        sendIpc({ cmd: 'open_release_url', url: upd.url });
+      }
+    };
+  } else if (upd && upd.status === 'up_to_date') {
+    descEl.textContent = `${L('Установлена актуальная версия', 'Up to date')} (v${verNow}).`;
+    notesEl.style.display = (upd.notes && upd.notes.trim()) ? 'block' : 'none';
+    if (upd.notes && upd.notes.trim()) notesEl.textContent = upd.notes.trim();
+    cancelBtn.textContent = T('supportClose');
+    actionBtn.style.display = 'inline-flex';
+    actionBtn.textContent = T('updRecheck');
+    actionBtn.onclick = () => {
+      S.updateChecking = true;
+      renderUpdateModal();
+      sendIpc({ cmd: 'check_updates' });
+    };
+  } else if (upd && upd.status === 'error') {
+    descEl.textContent = `${L('Не удалось проверить', 'Check failed')}: ${upd.error || ''}`;
+    notesEl.style.display = 'none';
+    actionBtn.style.display = 'inline-flex';
+    actionBtn.textContent = T('updRecheck');
+    actionBtn.onclick = () => {
+      S.updateChecking = true;
+      renderUpdateModal();
+      sendIpc({ cmd: 'check_updates' });
+    };
+  } else {
+    descEl.textContent = L('Репозиторий обновлений ещё не настроен (update_repo в options.ini).', 'Update repository is not configured yet (update_repo in options.ini).');
+    notesEl.style.display = 'none';
+    cancelBtn.textContent = T('supportClose');
+    actionBtn.style.display = 'none';
+  }
+}
+
+window.__onUpdateProgress = p => {
+  if (p.stage === 'error') {
+    S.updateInstalling = false;
+    S.updateError = p.error || 'Unknown error';
+  } else {
+    S.updateInstalling = true;
+    S.updateProgress = p;
+  }
+  renderUpdateModal();
+};
 
 function renderSysCard() {
   renderVersionBadge();
@@ -3309,6 +3446,7 @@ window.__onUpdateInfo = info => {
   S.updateManual = false;
   S.updateInfo = info;
   renderVersionBadge();
+  renderUpdateModal();
   if (wasManual && info && info.status === 'unconfigured') {
     const st = document.getElementById('status-text');
     if (st) st.textContent = L('Укажите update_repo = owner/repo в options.ini', 'Set update_repo = owner/repo in options.ini');

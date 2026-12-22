@@ -118,6 +118,7 @@ enum IpcCmd {
     CreateShortcut,
     CheckUpdates,
     OpenReleaseUrl { url: String },
+    InstallUpdate { url: String, asset_name: Option<String> },
 }
 
 #[derive(Debug, Serialize)]
@@ -126,7 +127,18 @@ struct UpdateCheckResult {
     current: String,
     latest: Option<String>,
     url: Option<String>,
+    download_url: Option<String>,
+    asset_name: Option<String>,
     notes: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct UpdateProgress {
+    stage: &'static str,
+    pct: u32,
+    received: u64,
+    total: u64,
     error: Option<String>,
 }
 
@@ -172,6 +184,8 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
             current,
             latest: None,
             url: None,
+            download_url: None,
+            asset_name: None,
             notes: None,
             error: None,
         };
@@ -193,6 +207,8 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
                     current,
                     latest: None,
                     url: None,
+                    download_url: None,
+                    asset_name: None,
                     notes: None,
                     error: Some("Failed to read response".to_string()),
                 };
@@ -203,6 +219,8 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
                     current,
                     latest: None,
                     url: None,
+                    download_url: None,
+                    asset_name: None,
                     notes: None,
                     error: Some("Invalid JSON response".to_string()),
                 };
@@ -210,6 +228,30 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
             let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").trim();
             let html_url = v.get("html_url").and_then(|x| x.as_str()).map(str::to_string);
             let notes = v.get("body").and_then(|x| x.as_str()).map(str::to_string);
+            let assets = v.get("assets").and_then(|x| x.as_array());
+            let picked_asset = assets.and_then(|arr| {
+                arr.iter()
+                    .find(|a| {
+                        a.get("name")
+                            .and_then(|n| n.as_str())
+                            .is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip"))
+                    })
+                    .or_else(|| {
+                        arr.iter().find(|a| {
+                            a.get("name")
+                                .and_then(|n| n.as_str())
+                                .is_some_and(|n| n.to_ascii_lowercase().ends_with(".exe"))
+                        })
+                    })
+            });
+            let download_url = picked_asset
+                .and_then(|a| a.get("browser_download_url"))
+                .and_then(|u| u.as_str())
+                .map(str::to_string);
+            let asset_name = picked_asset
+                .and_then(|a| a.get("name"))
+                .and_then(|n| n.as_str())
+                .map(str::to_string);
             let latest_clean = tag.trim_start_matches(['v', 'V']).to_string();
             let is_newer = match (parse_semver(&current), parse_semver(tag)) {
                 (Some(c), Some(l)) => l > c,
@@ -220,6 +262,8 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
                 current,
                 latest: if latest_clean.is_empty() { None } else { Some(latest_clean) },
                 url: html_url,
+                download_url,
+                asset_name,
                 notes,
                 error: None,
             }
@@ -229,6 +273,8 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
             current,
             latest: None,
             url: Some(format!("https://github.com/{repo}/releases")),
+            download_url: None,
+            asset_name: None,
             notes: None,
             error: None,
         },
@@ -237,6 +283,8 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
             current,
             latest: None,
             url: None,
+            download_url: None,
+            asset_name: None,
             notes: None,
             error: Some(e.to_string()),
         },
@@ -252,6 +300,149 @@ fn spawn_update_check(root: &Path, proxy: &EventLoopProxy<UserEvent>) {
             send_js(&proxy_u, format!("window.__onUpdateInfo({json})"));
         }
     });
+}
+
+fn emit_update_progress(proxy: &EventLoopProxy<UserEvent>, p: &UpdateProgress) {
+    if let Ok(json) = serde_json::to_string(p) {
+        send_js(proxy, format!("window.__onUpdateProgress({json})"));
+    }
+}
+
+fn spawn_install_update(
+    root: &Path,
+    proxy: &EventLoopProxy<UserEvent>,
+    url: String,
+    asset_name: Option<String>,
+) {
+    let root_u = root.to_path_buf();
+    let proxy_u = proxy.clone();
+    thread::spawn(move || {
+        if let Err(e) = run_install_update(&root_u, &proxy_u, &url, asset_name.as_deref()) {
+            emit_update_progress(
+                &proxy_u,
+                &UpdateProgress {
+                    stage: "error",
+                    pct: 0,
+                    received: 0,
+                    total: 0,
+                    error: Some(e.to_string()),
+                },
+            );
+        }
+    });
+}
+
+fn run_install_update(
+    root: &Path,
+    proxy: &EventLoopProxy<UserEvent>,
+    url: &str,
+    asset_name: Option<&str>,
+) -> anyhow::Result<()> {
+    use std::io::{Read, Write};
+    if !url.starts_with("https://") {
+        anyhow::bail!("Invalid update URL");
+    }
+    let tmp_dir = root.join("cache").join("update_tmp");
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir)?;
+
+    let fname = asset_name
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| if url.to_ascii_lowercase().ends_with(".exe") { "TachyonLauncher.exe" } else { "update.zip" });
+    let archive_path = tmp_dir.join(fname);
+
+    emit_update_progress(proxy, &UpdateProgress { stage: "downloading", pct: 0, received: 0, total: 0, error: None });
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(120)).build();
+    let resp = agent
+        .get(url)
+        .set("User-Agent", &format!("tachyon-launcher/{}", env!("CARGO_PKG_VERSION")))
+        .call()?;
+    let total = resp
+        .header("Content-Length")
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let mut reader = resp.into_reader();
+    let mut file = fs::File::create(&archive_path)?;
+    let mut buf = [0u8; 65536];
+    let mut received = 0u64;
+    let mut last_pct = 999u32;
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n])?;
+        received += n as u64;
+        let pct = if total > 0 {
+            ((received * 75) / total).min(75) as u32
+        } else {
+            15
+        };
+        if pct != last_pct {
+            last_pct = pct;
+            emit_update_progress(proxy, &UpdateProgress { stage: "downloading", pct, received, total, error: None });
+        }
+    }
+    drop(file);
+
+    emit_update_progress(proxy, &UpdateProgress { stage: "installing", pct: 80, received, total, error: None });
+    let cur_exe = std::env::current_exe().unwrap_or_else(|_| root.join("TachyonLauncher.exe"));
+    let old_exe = cur_exe.with_extension("exe.old");
+    let _ = fs::remove_file(&old_exe);
+
+    if fname.to_ascii_lowercase().ends_with(".zip") {
+        let zf = fs::File::open(&archive_path)?;
+        let mut archive = zip::ZipArchive::new(zf)?;
+        let mut names = Vec::with_capacity(archive.len());
+        for i in 0..archive.len() {
+            if let Ok(entry) = archive.by_index(i) {
+                names.push(entry.name().to_string());
+            }
+        }
+        // Strip single common root folder if the archive wraps everything in one directory.
+        let common_prefix = names
+            .first()
+            .and_then(|n| n.split('/').next())
+            .filter(|first| !first.is_empty() && names.iter().all(|n| n.starts_with(&format!("{first}/"))))
+            .map(|s| format!("{s}/"));
+
+        let total_files = archive.len().max(1);
+        for i in 0..archive.len() {
+            let mut entry = archive.by_index(i)?;
+            let raw_name = entry.name().replace('\\', "/");
+            let rel = match &common_prefix {
+                Some(p) => raw_name.strip_prefix(p).unwrap_or(&raw_name),
+                None => raw_name.as_str(),
+            };
+            if rel.is_empty() || rel.contains("..") {
+                continue;
+            }
+            let out_path = root.join(rel);
+            if entry.is_dir() {
+                let _ = fs::create_dir_all(&out_path);
+                continue;
+            }
+            if let Some(parent) = out_path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if out_path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("TachyonLauncher.exe")) && cur_exe.exists() {
+                let _ = fs::rename(&cur_exe, &old_exe);
+            }
+            let mut out = fs::File::create(&out_path)?;
+            std::io::copy(&mut entry, &mut out)?;
+            let pct = 80 + (((i + 1) * 18) / total_files) as u32;
+            emit_update_progress(proxy, &UpdateProgress { stage: "installing", pct: pct.min(98), received, total, error: None });
+        }
+    } else {
+        let _ = fs::rename(&cur_exe, &old_exe);
+        fs::copy(&archive_path, &cur_exe)?;
+    }
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+    emit_update_progress(proxy, &UpdateProgress { stage: "restarting", pct: 100, received, total, error: None });
+    thread::sleep(Duration::from_millis(300));
+    let _ = Command::new(&cur_exe).spawn();
+    std::process::exit(0);
 }
 
 fn find_root_dir() -> PathBuf {
@@ -1114,6 +1305,9 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let root = find_root_dir();
+    if let Ok(cur) = std::env::current_exe() {
+        let _ = fs::remove_file(cur.with_extension("exe.old"));
+    }
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
@@ -1608,6 +1802,9 @@ fn main() -> anyhow::Result<()> {
                                 .spawn();
                         }
                     }
+                }
+                IpcCmd::InstallUpdate { url, asset_name } => {
+                    spawn_install_update(&root_ipc, &proxy_ipc, url, asset_name);
                 }
                 IpcCmd::PrepareShaders { play_after } => {
                     let mut guard = launching_ipc.lock().unwrap();

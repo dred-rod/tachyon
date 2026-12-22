@@ -1,9 +1,9 @@
 # Tachyon
 
-**[Releases (git.gtahub.st)](https://git.gtahub.st/dred-rod/tachyon/releases)** · **[Mirror (GitHub)](https://github.com/dred-rod/tachyon/releases)**
+**[Releases (GitHub)](https://github.com/dred-rod/tachyon/releases)** · **[Mirror (git.gtahub.st)](https://git.gtahub.st/dred-rod/tachyon/releases)**
 
 > [!CAUTION]
-> **Official downloads only.** Download **Tachyon** only from **[git.gtahub.st/dred-rod/tachyon](https://git.gtahub.st/dred-rod/tachyon)** or the official GitHub mirror **[github.com/dred-rod/tachyon](https://github.com/dred-rod/tachyon)**.
+> **Official downloads only.** Download **Tachyon** only from **[github.com/dred-rod/tachyon](https://github.com/dred-rod/tachyon)** or the official mirror **[git.gtahub.st/dred-rod/tachyon](https://git.gtahub.st/dred-rod/tachyon)**.
 
 **Tachyon** is a high-performance standalone Windows x64 compatibility and translation runtime (`tachyon.exe`) paired with a native desktop launcher (`TachyonLauncher.exe`). It runs the title from a copy you supply and focuses on higher frame rates, VRAM stability, low-latency input, and effortless PC setup.
 
@@ -11,8 +11,8 @@
 
 ## Mirrors & Updates
 
-- Primary repository & releases: [git.gtahub.st/dred-rod/tachyon](https://git.gtahub.st/dred-rod/tachyon)
-- GitHub mirror (code and fallback update source): [github.com/dred-rod/tachyon](https://github.com/dred-rod/tachyon)
+- Primary repository & releases: [github.com/dred-rod/tachyon](https://github.com/dred-rod/tachyon)
+- Official mirror (code and fallback update source): [git.gtahub.st/dred-rod/tachyon](https://git.gtahub.st/dred-rod/tachyon)
 
 ## Requirements
 

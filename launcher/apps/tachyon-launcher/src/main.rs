@@ -258,8 +258,8 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
         .timeout(Duration::from_secs(6))
         .build();
     let endpoints = [
-        format!("https://git.gtahub.st/api/v1/repos/{repo}/releases/latest"),
         format!("https://api.github.com/repos/{repo}/releases/latest"),
+        format!("https://git.gtahub.st/api/v1/repos/{repo}/releases/latest"),
     ];
     let mut last_err: Option<String> = None;
     let mut saw_404 = false;
@@ -275,7 +275,7 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
             status: "up_to_date",
             current,
             latest: None,
-            url: Some(format!("https://git.gtahub.st/{repo}/releases")),
+            url: Some(format!("https://github.com/{repo}/releases")),
             download_url: None,
             asset_name: None,
             notes: None,

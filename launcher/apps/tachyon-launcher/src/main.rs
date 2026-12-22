@@ -387,8 +387,8 @@ fn run_install_update(
 
     emit_update_progress(proxy, &UpdateProgress { stage: "installing", pct: 80, received, total, error: None });
     let cur_exe = std::env::current_exe().unwrap_or_else(|_| root.join("TachyonLauncher.exe"));
-    let old_exe = cur_exe.with_extension("exe.old");
-    let _ = fs::remove_file(&old_exe);
+    let staged_dir = tmp_dir.join("staged");
+    fs::create_dir_all(&staged_dir)?;
 
     if fname.to_ascii_lowercase().ends_with(".zip") {
         let zf = fs::File::open(&archive_path)?;
@@ -417,7 +417,7 @@ fn run_install_update(
             if rel.is_empty() || rel.contains("..") {
                 continue;
             }
-            let out_path = root.join(rel);
+            let out_path = staged_dir.join(rel);
             if entry.is_dir() {
                 let _ = fs::create_dir_all(&out_path);
                 continue;
@@ -425,23 +425,55 @@ fn run_install_update(
             if let Some(parent) = out_path.parent() {
                 let _ = fs::create_dir_all(parent);
             }
-            if out_path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("TachyonLauncher.exe")) && cur_exe.exists() {
-                let _ = fs::rename(&cur_exe, &old_exe);
-            }
             let mut out = fs::File::create(&out_path)?;
             std::io::copy(&mut entry, &mut out)?;
             let pct = 80 + (((i + 1) * 18) / total_files) as u32;
             emit_update_progress(proxy, &UpdateProgress { stage: "installing", pct: pct.min(98), received, total, error: None });
         }
     } else {
-        let _ = fs::rename(&cur_exe, &old_exe);
-        fs::copy(&archive_path, &cur_exe)?;
+        fs::copy(&archive_path, staged_dir.join("TachyonLauncher.exe"))?;
     }
 
-    let _ = fs::remove_dir_all(&tmp_dir);
+    let pid = std::process::id();
+    let script_path = tmp_dir.join("apply.ps1");
+    let staged_str = staged_dir.display().to_string().replace('\'', "''");
+    let root_str = root.display().to_string().replace('\'', "''");
+    let tmp_str = tmp_dir.display().to_string().replace('\'', "''");
+    let exe_str = cur_exe.display().to_string().replace('\'', "''");
+    let ps_script = format!(
+        "$ErrorActionPreference = 'SilentlyContinue'\r\n\
+         Wait-Process -Id {pid} -Timeout 15\r\n\
+         Start-Sleep -Milliseconds 200\r\n\
+         $src = '{staged_str}'\r\n\
+         $dst = '{root_str}'\r\n\
+         $preserve = @('options.ini','controls.ini','bindings.ini')\r\n\
+         Get-ChildItem -Path $src -Recurse -File | ForEach-Object {{\r\n\
+           $rel = $_.FullName.Substring($src.Length).TrimStart('\\','/')\r\n\
+           $target = Join-Path $dst $rel\r\n\
+           if ($preserve -contains $_.Name -and (Test-Path $target)) {{ return }}\r\n\
+           $parent = Split-Path -Parent $target\r\n\
+           if (-not (Test-Path $parent)) {{ New-Item -ItemType Directory -Path $parent -Force | Out-Null }}\r\n\
+           Copy-Item -LiteralPath $_.FullName -Destination $target -Force\r\n\
+         }}\r\n\
+         Remove-Item -LiteralPath '{tmp_str}' -Recurse -Force\r\n\
+         Start-Process -FilePath '{exe_str}'\r\n"
+    );
+    fs::write(&script_path, ps_script)?;
+
     emit_update_progress(proxy, &UpdateProgress { stage: "restarting", pct: 100, received, total, error: None });
-    thread::sleep(Duration::from_millis(300));
-    let _ = Command::new(&cur_exe).spawn();
+    thread::sleep(Duration::from_millis(250));
+    #[cfg(windows)]
+    {
+        Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File"])
+            .arg(&script_path)
+            .creation_flags(0x0800_0000)
+            .spawn()?;
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new(&cur_exe).spawn()?;
+    }
     std::process::exit(0);
 }
 
@@ -1305,9 +1337,6 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let root = find_root_dir();
-    if let Ok(cur) = std::env::current_exe() {
-        let _ = fs::remove_file(cur.with_extension("exe.old"));
-    }
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 

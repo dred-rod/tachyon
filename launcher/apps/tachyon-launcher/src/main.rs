@@ -1961,51 +1961,64 @@ fn main() -> anyhow::Result<()> {
                         let _ = fs::remove_file(&progress);
                         let larp_exe = resolve_larp_exe(&root_sh, &read_options(&root_sh.join("options.ini")));
                         let cache_dir = resolve_cache_dir(&root_sh, &read_options(&root_sh.join("options.ini")));
-                        let mut cmd = Command::new(&larp_exe);
-                        cmd.current_dir(&root_sh)
-                            .arg("precompile")
-                            .arg("--cache-dir")
-                            .arg(&cache_dir)
-                            .env("LARP_PRECOMPILE_PROGRESS", &progress)
-                            .stdin(Stdio::null())
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null());
-                        #[cfg(windows)]
-                        cmd.creation_flags(0x0800_0000);
-
-                        let ok = match cmd.spawn() {
-                            Ok(mut child) => {
-                                loop {
-                                    if let Ok(raw) = fs::read_to_string(&progress) {
-                                        let cols: Vec<&str> = raw.trim().split('\t').collect();
-                                        let done: u64 = cols.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
-                                        let total: u64 = cols.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
-                                        let cached: u64 = cols.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
-                                        let pipes: u64 = cols.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
-                                        send_js(
-                                            &proxy_sh,
-                                            format!(
-                                                "window.__onPrepStats({{\"stage\":\"shaders\",\"done\":{done},\"total\":{total},\"cached\":{cached},\"pipelines\":{pipes}}})"
-                                            ),
-                                        );
-                                    }
-                                    if let Ok(Some(st)) = child.try_wait() {
-                                        if !st.success() {
-                                            if let Ok(js) = serde_json::to_string(&format!("Precompile завершился с кодом {:?}", st.code())) {
-                                                send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
-                                            }
-                                            break false;
-                                        }
-                                        break true;
-                                    }
-                                    thread::sleep(Duration::from_millis(250));
-                                }
-                            }
-                            Err(e) => {
-                                if let Ok(js) = serde_json::to_string(&format!("Ошибка precompile: {e}")) {
+                        let catalog = cache_dir.join("pipelines").join("created-pipelines.bin");
+                        let ok = if !catalog.is_file() {
+                            if !play_after {
+                                if let Ok(js) = serde_json::to_string("Сначала запустите игру хотя бы один раз") {
                                     send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
                                 }
                                 false
+                            } else {
+                                true
+                            }
+                        } else {
+                            let mut cmd = Command::new(&larp_exe);
+                            cmd.current_dir(&root_sh)
+                                .arg("precompile")
+                                .arg("--cache-dir")
+                                .arg(&cache_dir)
+                                .env("LARP_PRECOMPILE_PROGRESS", &progress)
+                                .stdin(Stdio::null())
+                                .stdout(Stdio::null())
+                                .stderr(Stdio::null());
+                            #[cfg(windows)]
+                            cmd.creation_flags(0x0800_0000);
+
+                            match cmd.spawn() {
+                                Ok(mut child) => {
+                                    loop {
+                                        if let Ok(raw) = fs::read_to_string(&progress) {
+                                            let cols: Vec<&str> = raw.trim().split('\t').collect();
+                                            let done: u64 = cols.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                            let total: u64 = cols.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                            let cached: u64 = cols.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                            let pipes: u64 = cols.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+                                            send_js(
+                                                &proxy_sh,
+                                                format!(
+                                                    "window.__onPrepStats({{\"stage\":\"shaders\",\"done\":{done},\"total\":{total},\"cached\":{cached},\"pipelines\":{pipes}}})"
+                                                ),
+                                            );
+                                        }
+                                        if let Ok(Some(st)) = child.try_wait() {
+                                            if !st.success() {
+                                                let code = st.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
+                                                if let Ok(js) = serde_json::to_string(&format!("Precompile завершился с кодом {code}")) {
+                                                    send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
+                                                }
+                                                break false;
+                                            }
+                                            break true;
+                                        }
+                                        thread::sleep(Duration::from_millis(250));
+                                    }
+                                }
+                                Err(e) => {
+                                    if let Ok(js) = serde_json::to_string(&format!("Ошибка precompile: {e}")) {
+                                        send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
+                                    }
+                                    false
+                                }
                             }
                         };
 

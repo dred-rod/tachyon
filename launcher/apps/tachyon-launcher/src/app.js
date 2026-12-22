@@ -2592,19 +2592,6 @@ function buildSetupGuideCard() {
     s2Actions
   ));
 
-  const b3 = document.createElement('button');
-  b3.className = 'btn-sec';
-  b3.disabled = !S.game_exe_ok || !S.larp_exe_ok || S.launch_state !== 'idle';
-  b3.textContent = T('prepShaders');
-  b3.onclick = () => sendIpc({ cmd: 'prepare_shaders', play_after: false });
-  list.appendChild(makeStep(
-    3,
-    S.shaders_ready ? 'done' : ((S.game_exe_ok && missingRt === 0) ? 'now' : 'later'),
-    T('setupStep3Title'),
-    T('setupStep3Desc'),
-    [b3]
-  ));
-
   guide.append(gHead, list);
   return guide;
 }

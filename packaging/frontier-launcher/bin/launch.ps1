@@ -1183,6 +1183,7 @@ function Set-DisplayAndInputEnvironment($Options) {
     elseif ($Options['no_tearing'] -eq 'off') { $env:LARP_NO_TEARING = '0' }
     if ($Options['background_fps'] -in @('off', '0')) { $env:LARP_UNFOCUSED_FPS = '0' }
     elseif ($Options['background_fps'] -and $Options['background_fps'] -ne 'default') { $env:LARP_UNFOCUSED_FPS = $Options['background_fps'] }
+    elseif (-not $env:LARP_UNFOCUSED_FPS) { $env:LARP_UNFOCUSED_FPS = '30' }
 }
 function Set-FramePacingEnvironment($Options) {
     $mode = [string]$Options['frame_pacing']

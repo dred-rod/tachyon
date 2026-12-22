@@ -12,7 +12,7 @@ fn manifest() -> Manifest {
 "launch":{"protocol":"run-v1","cwd":"root","console":"series-x","mutex":"one","channel":0},
 "catalog":{"schema":"bin/settings-schema.json","conflicts":"bin/conflicts.json","presets":[],"query":false},
 "cache":{"shader_hash":h,"pack":h,"tune":h,"abi":"v1","segments":{}},
-"updates":{"channel":"off"},"issues":"https://github.com/larp-more-better/larp-more-better/issues/new","extensions":{"future":[]}
+"updates":{"channel":"off"},"issues":"https://github.com/dred-rod/tachyon/issues/new","extensions":{"future":[]}
 })).unwrap()
 }
 #[test]

@@ -314,6 +314,31 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
   font:400 12.5px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;
   color:#d6e3ef;white-space:pre-wrap;max-height:180px;overflow-y:auto;
 }
+.btn-support{
+  appearance:none;height:36px;padding:0 14px;border-radius:11px;
+  border:1px solid rgba(100,210,255,.22);background:rgba(16,38,56,.72);
+  color:#cbe4f7;font:600 13px/1 "Segoe UI Variable Text","Segoe UI",sans-serif;
+  display:inline-flex;align-items:center;gap:8px;cursor:pointer;width:fit-content;
+  transition:background .12s,border-color .12s,color .12s;
+}
+.btn-support:hover{
+  background:rgba(28,62,90,.88);border-color:rgba(100,210,255,.45);color:#fff;
+}
+.btn-support svg{display:block;flex:none;color:#64d2ff}
+.support-modal-bg{
+  display:none;position:fixed;inset:0;z-index:200;background:rgba(4,10,18,.68);
+  backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px;
+}
+.support-modal-bg.open{display:flex}
+.support-modal{
+  width:100%;max-width:420px;border-radius:16px;border:1px solid #2c5873;padding:20px 22px;
+  background:linear-gradient(155deg,#102638,#0a1827);box-shadow:0 24px 64px rgba(0,0,0,.65);
+  color:#e8f2fb;
+}
+.support-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.support-modal-title{font:700 16px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#fff}
+.support-modal-body{font:400 13.5px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#9eb8ce;margin-bottom:16px}
+.support-modal-foot{display:flex;justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -344,7 +369,9 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
     </div>
     <div class="scroll" id="content"></div>
     <footer class="footer">
-      <div class="foot-left"></div>
+      <div class="foot-left">
+        <button class="btn-support" id="foot-support" type="button"></button>
+      </div>
       <div class="launch-group">
         <button class="btn-play-foot" id="foot-play"></button>
         <button class="btn-play-more" id="foot-more" title="Дополнительно">
@@ -356,6 +383,17 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
 
   <div class="dropdown" id="dropdown"></div>
   <div class="launch-menu" id="launch-menu"></div>
+  <div class="support-modal-bg" id="support-modal">
+    <div class="support-modal" role="dialog" aria-modal="true">
+      <div class="support-modal-head">
+        <div class="support-modal-title" id="support-title"></div>
+      </div>
+      <div class="support-modal-body" id="support-body"></div>
+      <div class="support-modal-foot">
+        <button class="btn-sec" id="support-close" type="button"></button>
+      </div>
+    </div>
+  </div>
 
 <script src="/app.js"></script>
 </body>

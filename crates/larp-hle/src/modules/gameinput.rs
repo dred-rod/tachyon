@@ -603,11 +603,10 @@ pub(crate) fn is_alt(vk: u8) -> bool {
 /// Menu inputs held on the host's pads (joined) and keyboard.
 fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
     use crate::settings as menu;
-    // Virtual keys: F10, F7, F4, the arrows, Enter, Escape, Delete, Page Up, Page Down.
-    const KEYS: [(u8, u32); 12] = [
+    // Virtual keys: F10, F7, the arrows, Enter, Escape, Delete, Page Up, Page Down.
+    const KEYS: [(u8, u32); 11] = [
         (0x79, menu::TOGGLE),
         (0x76, menu::FIRST_PERSON),
-        (0x73, menu::POPULATION_TOGGLE),
         (0x26, menu::UP),
         (0x28, menu::DOWN),
         (0x25, menu::LEFT),

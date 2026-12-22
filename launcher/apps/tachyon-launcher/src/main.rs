@@ -630,7 +630,6 @@ fn build_init_payload(root: &Path) -> InitPayload {
         "texture_detail",
         "crowd_density",
         "traffic_density",
-        "population_hotkey",
         "upscaler_mode",
         "upscaler_sharpening",
         "frame_generator",
@@ -840,7 +839,7 @@ const PS5_PRO_DETAIL: &[(&str, &str)] = &[
     ("texture_quality", "high"),
     ("volumetrics_quality", "medium"),
     ("water_quality", "high"),
-    ("async_compute_enabled", "on"),
+    ("async_compute_enabled", "off"),
     ("damage_models_enabled", "on"),
     ("decal_quality", "high"),
     ("decoration_resolution_shift", "0"),
@@ -867,7 +866,7 @@ const PS5_PRO_DETAIL: &[(&str, &str)] = &[
     ("water_surface_wave_sim_quality", "high"),
     ("weapon_max_texture_quality", "medium"),
     ("map_msaa", "on"),
-    ("vrs_enabled", "on"),
+    ("vrs_enabled", "off"),
     ("timecycle_quality", "medium"),
 ];
 
@@ -900,10 +899,16 @@ fn apply_console_profile(root: &Path, console: &str) {
         for (k, v) in PS5_PRO_DETAIL {
             let _ = write_option(&game_settings_path, k, v);
         }
-        if let Some(um) = current_opts.get("upscaler_mode").filter(|v| !v.is_empty() && *v != "default") {
-            let _ = write_option(&game_settings_path, "rr_mode", um);
-        }
+        let _ = write_option(&opts_path, "resolution", "2560x1440");
+        let _ = write_option(&game_settings_path, "resolution", "2560x1440");
+        let _ = write_option(&opts_path, "upscaler_mode", "quality");
+        let _ = write_option(&game_settings_path, "upscaler_mode", "quality");
+        let _ = write_option(&game_settings_path, "rr_mode", "balanced");
+        let _ = write_option(&opts_path, "aniso_16", "on");
+        let _ = write_option(&opts_path, "hair_tile_shadows", "on");
+        let _ = write_option(&opts_path, "weather_fix", "on");
         if is_nvidia {
+            let _ = write_option(&opts_path, "dlss_preset", "k");
             let _ = write_option(&opts_path, "ray_reconstruction", "on");
             let _ = write_option(&opts_path, "reflex", "boost");
             let _ = write_option(&game_settings_path, "reflex", "boost");
@@ -1139,7 +1144,11 @@ fn main() -> anyhow::Result<()> {
     let launching_ipc = launching.clone();
     let pid_ipc = active_pid.clone();
 
+    let init_opts = read_options(&root.join("options.ini"));
+    let init_opts_json = serde_json::to_string(&init_opts).unwrap_or_else(|_| "{}".to_owned());
+
     let webview = WebViewBuilder::new()
+        .with_initialization_script(&format!("window.__INIT_OPTIONS = {init_opts_json};"))
         .with_custom_protocol("app".into(), |_id, request| {
             let path = request.uri().path();
             let (mime, body): (&str, Vec<u8>) = if path == "/tachyon.png" {
@@ -1230,7 +1239,6 @@ fn main() -> anyhow::Result<()> {
                                 "texture_detail"
                                     | "crowd_density"
                                     | "traffic_density"
-                                    | "population_hotkey"
                                     | "upscaler_mode"
                                     | "upscaler_sharpening"
                                     | "frame_generator"
@@ -1849,7 +1857,6 @@ fn main() -> anyhow::Result<()> {
                                         "texture_detail"
                                             | "crowd_density"
                                             | "traffic_density"
-                                            | "population_hotkey"
                                             | "upscaler_mode"
                                             | "upscaler_sharpening"
                                             | "frame_generator"

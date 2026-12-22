@@ -73,6 +73,131 @@ pub(super) enum Item {
     KeyboardDriving,
     /// DLSS Ray Reconstruction toggle (backed by `upscaler = dlss-rr`).
     RayReconstruction(usize),
+    /// Live MnK setting stored in `bindings.ini` (matching VODKA `controls::Id`).
+    Mnk(MnkId),
+    /// Live key binding from `mnk::CONTROLS[idx]`.
+    Bind(usize),
+    /// Resets all `bindings.ini` settings and key bindings to defaults.
+    ResetBindings,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum MnkId {
+    AimSensitivity,
+    StickSensitivity,
+    WheelWeaponSwitch,
+    SprintMode,
+    NativeActions,
+    AutoPadLayout,
+    AircraftBumperYaw,
+    AircraftTenkeyless,
+}
+
+const AIM_SENS_STEPS: &[f32] = &[
+    0.0004, 0.0006, 0.0008, 0.0010, 0.0012, 0.0015, 0.0018, 0.0022, 0.0026, 0.0030, 0.0040, 0.0050, 0.0060,
+];
+const STICK_SENS_STEPS: &[f32] = &[0.045, 0.075, 0.100, 0.135, 0.175, 0.220, 0.280, 0.350];
+
+fn nearest_step(steps: &[f32], value: f32) -> usize {
+    steps
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| (*a - value).abs().total_cmp(&(*b - value).abs()))
+        .map_or(0, |(i, _)| i)
+}
+
+fn mnk_count(id: MnkId) -> usize {
+    match id {
+        MnkId::AimSensitivity => AIM_SENS_STEPS.len(),
+        MnkId::StickSensitivity => STICK_SENS_STEPS.len(),
+        MnkId::SprintMode => 4,
+        MnkId::WheelWeaponSwitch
+        | MnkId::NativeActions
+        | MnkId::AutoPadLayout
+        | MnkId::AircraftBumperYaw
+        | MnkId::AircraftTenkeyless => 2,
+    }
+}
+
+fn mnk_index(id: MnkId) -> usize {
+    match id {
+        MnkId::AimSensitivity => nearest_step(AIM_SENS_STEPS, mnk::aim_sensitivity()),
+        MnkId::StickSensitivity => nearest_step(STICK_SENS_STEPS, mnk::stick_sensitivity()),
+        MnkId::WheelWeaponSwitch => usize::from(mnk::wheel_weapon_switch_enabled()),
+        MnkId::SprintMode => mnk::sprint_mode() as usize,
+        MnkId::NativeActions => usize::from(mnk::native_actions_enabled()),
+        MnkId::AutoPadLayout => usize::from(mnk::auto_pad_layout_enabled()),
+        MnkId::AircraftBumperYaw => usize::from(mnk::aircraft_bumper_yaw_enabled()),
+        MnkId::AircraftTenkeyless => usize::from(mnk::aircraft_tenkeyless_enabled()),
+    }
+}
+
+fn mnk_default_index(id: MnkId) -> usize {
+    match id {
+        MnkId::AimSensitivity => nearest_step(AIM_SENS_STEPS, 0.0015),
+        MnkId::StickSensitivity => nearest_step(STICK_SENS_STEPS, 0.135),
+        MnkId::WheelWeaponSwitch | MnkId::NativeActions | MnkId::AutoPadLayout => 1,
+        MnkId::SprintMode => mnk::SprintMode::default() as usize,
+        MnkId::AircraftBumperYaw | MnkId::AircraftTenkeyless => 0,
+    }
+}
+
+fn mnk_apply(s: &mut State, id: MnkId, to: usize) {
+    let res = match id {
+        MnkId::AimSensitivity => mnk::set_aim_sensitivity(AIM_SENS_STEPS[to.min(AIM_SENS_STEPS.len() - 1)]),
+        MnkId::StickSensitivity => mnk::set_stick_sensitivity(STICK_SENS_STEPS[to.min(STICK_SENS_STEPS.len() - 1)]),
+        MnkId::WheelWeaponSwitch => mnk::set_wheel_weapon_switch_enabled(to != 0),
+        MnkId::SprintMode => mnk::set_sprint_mode(mnk::SprintMode::ALL[to.min(mnk::SprintMode::ALL.len() - 1)]),
+        MnkId::NativeActions => mnk::set_native_actions_enabled(to != 0),
+        MnkId::AutoPadLayout => mnk::set_auto_pad_layout(to != 0),
+        MnkId::AircraftBumperYaw => mnk::set_aircraft_bumper_yaw_enabled(to != 0),
+        MnkId::AircraftTenkeyless => mnk::set_aircraft_tenkeyless_enabled(to != 0),
+    };
+    if let Err(e) = res {
+        s.menu.note = Some(e);
+    }
+}
+
+fn mnk_words(id: MnkId) -> (&'static str, &'static str) {
+    match id {
+        MnkId::AimSensitivity => (t("controls.aim_sensitivity.label"), t("controls.aim_sensitivity.about")),
+        MnkId::StickSensitivity => (t("controls.stick_sensitivity.label"), t("controls.stick_sensitivity.about")),
+        MnkId::WheelWeaponSwitch => (t("controls.wheel_switch.label"), t("controls.wheel_switch.about")),
+        MnkId::SprintMode => (t("controls.sprint_mode.label"), t("controls.sprint_mode.about")),
+        MnkId::NativeActions => (t("controls.native_actions.label"), t("controls.native_actions.about")),
+        MnkId::AutoPadLayout => (t("controls.auto_pad_layout.label"), t("controls.auto_pad_layout.about")),
+        MnkId::AircraftBumperYaw => (t("controls.aircraft_bumper_yaw.label"), t("controls.aircraft_bumper_yaw.about")),
+        MnkId::AircraftTenkeyless => (t("controls.aircraft_tenkeyless.label"), t("controls.aircraft_tenkeyless.about")),
+    }
+}
+
+fn mnk_choices(id: MnkId) -> Vec<String> {
+    match id {
+        MnkId::AimSensitivity => AIM_SENS_STEPS.iter().map(|v| format!("{v:.4}")).collect(),
+        MnkId::StickSensitivity => STICK_SENS_STEPS.iter().map(|v| format!("{v:.3}")).collect(),
+        MnkId::SprintMode => vec![
+            t("controls.sprint_mode.tap").to_owned(),
+            t("controls.sprint_mode.hold_a").to_owned(),
+            t("controls.sprint_mode.click").to_owned(),
+            t("controls.sprint_mode.hold").to_owned(),
+        ],
+        MnkId::WheelWeaponSwitch
+        | MnkId::NativeActions
+        | MnkId::AutoPadLayout
+        | MnkId::AircraftBumperYaw
+        | MnkId::AircraftTenkeyless => vec![t("menu.choice.off").to_owned(), t("menu.choice.on").to_owned()],
+    }
+}
+
+fn bind_words(meta: &mnk::ControlMeta) -> (String, String) {
+    let key = meta.key.to_ascii_lowercase();
+    let label_key = format!("controls.bind.{key}.label");
+    let about_key = format!("controls.bind.{key}.about");
+    let label = larp_core::i18n::text(&label_key);
+    let about = larp_core::i18n::text(&about_key);
+    let l = if label == label_key { meta.label.to_owned() } else { label.to_owned() };
+    let a = if about == about_key { meta.about.to_owned() } else { about.to_owned() };
+    (l, a)
 }
 
 struct Section {
@@ -100,7 +225,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         &[
             ("Image quality", &["upscaler", "upscaler_mode", "ray_reconstruction", "upscaler_sharpener", "upscaler_sharpening"]),
             ("Smoothness and response", &["frame_generation", "frame_generator", "reflex", "frame_warp", "frame_warp_reach", "frame_pacing"]),
-            ("Detail", &["texture_detail", "draw_scale", "crowd_density", "traffic_density", "population_hotkey"]),
+            ("Detail", &["texture_detail", "lod_scale", "crowd_density", "traffic_density"]),
             ("Effects", &["motion_blur", "+depth_of_field", "color_filter", "vignette", "aim_vignette", "dark_edges", "heat_haze", "rain_fix"]),
             ("Ray tracing", &["+rt_experimental", "+rt_ultra"]),
             ("Experimental", &["neural_rendering", "neural_rendering_scale", "neural_rendering_passes", "neural_rendering_style", "neural_rendering_strength", "neural_rendering_detail", "neural_rendering_local_tone", "neural_rendering_skin_detail", "neural_rendering_auto_mask", "neural_rendering_preset"]),
@@ -109,11 +234,24 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     (
         "Controls",
         &[
-            ("Mouse", &["+sensitivity", "+invert_y", "+wheel_invert"]),
-            ("Keyboard", &["*keyboard_driving", "+mixed_input", "+prompts", "+adaptive_keys", "+ds_triggers"]),
+            ("Mouse", &["*mnk_aim_sens", "*mnk_stick_sens", "+sensitivity", "+invert_y", "+wheel_invert", "*mnk_wheel_switch"]),
+            ("Keyboard", &["*keyboard_driving", "*mnk_sprint_mode", "*mnk_native_actions", "*mnk_auto_pad_layout", "+mixed_input", "+prompts", "+adaptive_keys", "+ds_triggers"]),
             ("Magnetic keyboard", &["+magnetic_enabled", "+magnetic_steer", "+magnetic_deadzone", "+magnetic_gas_curve", "+magnetic_brake_curve", "+magnetic_steer_curve"]),
             ("Controller", &["+controls"]),
             ("Driving", &["+vehicle_auto_center"]),
+            ("Aircraft", &["*mnk_aircraft_bumper_yaw", "*mnk_aircraft_tenkeyless"]),
+        ],
+    ),
+    (
+        "Key bindings",
+        &[
+            ("On foot", &["@MoveUp", "@MoveDown", "@MoveLeft", "@MoveRight", "@A", "@X", "@LS", "@RS", "@Dive", "@Sprint"]),
+            ("Combat", &["@RT", "@LT", "@B", "@LB", "@RB", "@QuickThrow", "@SwitchShoulder", "@Focus"]),
+            ("Vehicles", &["@Y", "@Handbrake", "@Horn", "@Headlights", "@VehicleAim"]),
+            ("Aircraft", &["@AircraftYawLeft", "@AircraftYawRight", "@AircraftPitchForward", "@AircraftPitchBack", "@AircraftGear", "@AircraftRollLeft", "@AircraftRollRight", "@AircraftFire"]),
+            ("Phone and menus", &["@DpadRight", "@DpadUp", "@View", "@Menu", "@DpadDown", "@DpadLeft"]),
+            ("Minigames", &["@RightStickMouse", "@LookUp", "@LookDown", "@LookLeft", "@LookRight"]),
+            ("Defaults", &["*mnk_reset_defaults"]),
         ],
     ),
     (
@@ -211,6 +349,39 @@ fn tabs(s: &State) -> Vec<Tab> {
                             if k == "*keyboard_driving" {
                                 return Some(Item::KeyboardDriving);
                             }
+                            if k == "*mnk_aim_sens" {
+                                return Some(Item::Mnk(MnkId::AimSensitivity));
+                            }
+                            if k == "*mnk_stick_sens" {
+                                return Some(Item::Mnk(MnkId::StickSensitivity));
+                            }
+                            if k == "*mnk_wheel_switch" {
+                                return Some(Item::Mnk(MnkId::WheelWeaponSwitch));
+                            }
+                            if k == "*mnk_sprint_mode" {
+                                return Some(Item::Mnk(MnkId::SprintMode));
+                            }
+                            if k == "*mnk_native_actions" {
+                                return Some(Item::Mnk(MnkId::NativeActions));
+                            }
+                            if k == "*mnk_auto_pad_layout" {
+                                return Some(Item::Mnk(MnkId::AutoPadLayout));
+                            }
+                            if k == "*mnk_aircraft_bumper_yaw" {
+                                return Some(Item::Mnk(MnkId::AircraftBumperYaw));
+                            }
+                            if k == "*mnk_aircraft_tenkeyless" {
+                                return Some(Item::Mnk(MnkId::AircraftTenkeyless));
+                            }
+                            if k == "*mnk_reset_defaults" {
+                                return Some(Item::ResetBindings);
+                            }
+                            if let Some(bind_key) = k.strip_prefix('@') {
+                                return mnk::CONTROLS
+                                    .iter()
+                                    .position(|c| c.key == bind_key)
+                                    .map(Item::Bind);
+                            }
                             if let Some(key) = k.strip_prefix('+') {
                                 return super::extra::start(key).map(Item::Start);
                             }
@@ -265,6 +436,7 @@ fn tr_label(key: &str) -> &str {
         "Display" => t("look.tab.display"),
         "Graphics" if ru => "Графика",
         "Controls" => t("look.tab.controls"),
+        "Key bindings" => t("look.tab.key_bindings"),
         "Advanced" if ru => "Дополнительно",
         "Memory" => t("look.tab.memory"),
         "Screen" if ru => "Экран",
@@ -281,6 +453,13 @@ fn tr_label(key: &str) -> &str {
         "Magnetic keyboard" if ru => "Магнитная клавиатура",
         "Controller" => t("look.section.pad"),
         "Driving" => t("look.section.vehicle"),
+        "Aircraft" => t("look.section.aircraft"),
+        "On foot" => t("look.section.on_foot"),
+        "Combat" => t("look.section.combat"),
+        "Vehicles" => t("look.section.vehicles"),
+        "Phone and menus" => t("look.section.phone_menus"),
+        "Minigames" => t("look.section.minigames"),
+        "Defaults" => t("look.section.defaults"),
         "Rendering" if ru => "Рендеринг",
         "Shadows and ray tracing" if ru => "Тени и трассировка лучей",
         "Lighting and fog" if ru => "Освещение и туман",
@@ -383,6 +562,7 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
         Item::See => Some((menu::SEES.len(), menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(0))),
         Item::Console if !menu::console_fixed() => Some((2, usize::from(menu::series_s(s)))),
         Item::KeyboardDriving => Some((2, usize::from(mnk::keyboard_driving_setting()))),
+        Item::Mnk(id) => Some((mnk_count(id), mnk_index(id))),
         _ => None,
     }
 }
@@ -426,8 +606,9 @@ fn set_to(s: &mut State, item: Item, to: usize) {
             }
         }
         Item::KeyboardDriving => menu::set_keyboard_driving(s, to != 0),
+        Item::Mnk(id) => mnk_apply(s, id, to),
         Item::RayReconstruction(o) => set_ray_reconstruction(s, o, to != 0),
-        Item::Restart | Item::Export | Item::Import => {}
+        Item::Restart | Item::Export | Item::Import | Item::Bind(_) | Item::ResetBindings => {}
     }
 }
 
@@ -608,6 +789,56 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                 let to = if act & RESET != 0 { 0 } else { 1 - now };
                 if to != now {
                     menu::set_keyboard_driving(s, to != 0);
+                }
+            }
+            Some(&Item::Mnk(id)) => {
+                let n = mnk_count(id);
+                let now = mnk_index(id);
+                let to = if act & RESET != 0 {
+                    mnk_default_index(id)
+                } else if matches!(id, MnkId::AimSensitivity | MnkId::StickSensitivity) {
+                    if back { now.saturating_sub(1) } else { (now + 1).min(n - 1) }
+                } else if back {
+                    (now + n - 1) % n
+                } else {
+                    (now + 1) % n
+                };
+                if to != now {
+                    mnk_apply(s, id, to);
+                }
+            }
+            Some(&Item::Bind(idx)) => {
+                if act & RESET != 0 {
+                    if let Some(meta) = mnk::CONTROLS.get(idx) {
+                        match mnk::reset_binding(meta) {
+                            Ok(path) => {
+                                let (label, _) = bind_words(meta);
+                                s.menu.note = Some(format!(
+                                    "{label} -> {} ({})",
+                                    mnk::format_binding(meta.key),
+                                    path.file_name().unwrap_or_default().to_string_lossy()
+                                ));
+                            }
+                            Err(e) => s.menu.note = Some(e),
+                        }
+                    }
+                } else if act & CONFIRM != 0 {
+                    menu::start_rebind(s, idx);
+                    s.menu.note = Some(t("controls.rebind_hint").to_owned());
+                }
+            }
+            Some(Item::ResetBindings) => {
+                if act & CONFIRM != 0 {
+                    match mnk::reset_defaults() {
+                        Ok(path) => {
+                            s.menu.note = Some(format!(
+                                "{} ({})",
+                                t("controls.reset_done"),
+                                path.file_name().unwrap_or_default().to_string_lossy()
+                            ));
+                        }
+                        Err(e) => s.menu.note = Some(e),
+                    }
                 }
             }
             Some(&Item::RayReconstruction(o)) => match s.opts[o].def.env.filter(|_| s.opts[o].env.is_some()) {
@@ -808,6 +1039,58 @@ fn view(s: &State) -> View {
                         pending,
                     }
                 }
+                Item::Mnk(id) => {
+                    let (label, _) = mnk_words(id);
+                    let choices = mnk_choices(id);
+                    let at = mnk_index(id).min(choices.len().saturating_sub(1));
+                    let value = choices.get(at).cloned().unwrap_or_default();
+                    let control = match id {
+                        MnkId::AimSensitivity | MnkId::StickSensitivity => {
+                            let frac = if choices.len() > 1 { at as f32 / (choices.len() - 1) as f32 } else { 0.0 };
+                            Control::Slider(frac)
+                        }
+                        MnkId::SprintMode => Control::Choice,
+                        MnkId::WheelWeaponSwitch
+                        | MnkId::NativeActions
+                        | MnkId::AutoPadLayout
+                        | MnkId::AircraftBumperYaw
+                        | MnkId::AircraftTenkeyless => Control::Switch(at != 0),
+                    };
+                    Line::Row {
+                        label: label.to_owned(),
+                        value,
+                        values: choices,
+                        control,
+                        dim: false,
+                        pending: false,
+                    }
+                }
+                Item::Bind(idx) => {
+                    let meta = &mnk::CONTROLS[idx];
+                    let (label, _) = bind_words(meta);
+                    let listening = menu::rebind_control_idx(s) == Some(idx);
+                    let val = if listening {
+                        t("controls.press_key").to_owned()
+                    } else {
+                        mnk::format_binding(meta.key)
+                    };
+                    Line::Row {
+                        label,
+                        value: val.clone(),
+                        values: vec![val],
+                        control: Control::Choice,
+                        dim: false,
+                        pending: false,
+                    }
+                }
+                Item::ResetBindings => Line::Row {
+                    label: t("controls.reset_defaults.label").to_owned(),
+                    value: t("controls.reset_defaults.value").to_owned(),
+                    values: vec![t("controls.reset_defaults.value").to_owned()],
+                    control: Control::Choice,
+                    dim: false,
+                    pending: false,
+                },
                 Item::RayReconstruction(o) => {
                     let opt = &s.opts[o];
                     let on = rr_on(opt);
@@ -1014,6 +1297,42 @@ fn view(s: &State) -> View {
                 (t("menu.choice.off").to_owned(), !mnk::keyboard_driving_setting()),
                 (t("menu.choice.on").to_owned(), mnk::keyboard_driving_setting()),
             ],
+            Vec::new(),
+        ),
+        Some(&Item::Mnk(id)) => {
+            let (label, about) = mnk_words(id);
+            let choices = mnk_choices(id);
+            let at = mnk_index(id);
+            let def = mnk_default_index(id);
+            let opts = if matches!(id, MnkId::AimSensitivity | MnkId::StickSensitivity) {
+                Vec::new()
+            } else {
+                choices
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, mut text)| {
+                        if i == def {
+                            text.push_str("\x00default");
+                        }
+                        (text, i == at)
+                    })
+                    .collect()
+            };
+            (label.to_owned(), about.to_owned(), opts, Vec::new())
+        }
+        Some(&Item::Bind(idx)) => {
+            let meta = &mnk::CONTROLS[idx];
+            let (label, about) = bind_words(meta);
+            let notes = vec![
+                format!("{}\t{}", t("controls.bind_default"), meta.default_text),
+                format!("\t{}", t("controls.rebind_hint")),
+            ];
+            (label, about, Vec::new(), notes)
+        }
+        Some(Item::ResetBindings) => (
+            t("controls.reset_defaults.label").to_owned(),
+            t("controls.reset_defaults.about").to_owned(),
+            Vec::new(),
             Vec::new(),
         ),
         Some(&Item::RayReconstruction(o)) => {
@@ -1678,6 +1997,17 @@ pub(super) fn poll_mouse(s: &mut State) -> bool {
                                         }
                                     }
                                 }
+                                Some(&Item::Mnk(id)) if matches!(id, MnkId::AimSensitivity | MnkId::StickSensitivity) => {
+                                    let count = mnk_count(id);
+                                    if count > 0 {
+                                        let choice_idx = (frac * (count - 1) as f32).round() as usize;
+                                        let target_idx = choice_idx.min(count - 1);
+                                        if mnk_index(id) != target_idx {
+                                            mnk_apply(s, id, target_idx);
+                                            changed = true;
+                                        }
+                                    }
+                                }
                                 _ => {}
                             }
                             if changed {
@@ -1762,6 +2092,13 @@ pub(super) fn poll_mouse(s: &mut State) -> bool {
                                         if super::extra::STARTS[i].key != "menu_scale" {
                                             sync_menu_scale_pct(s);
                                         }
+                                    }
+                                }
+                                Some(&Item::Mnk(id)) if matches!(id, MnkId::AimSensitivity | MnkId::StickSensitivity) => {
+                                    let count = mnk_count(id);
+                                    if count > 0 {
+                                        let choice_idx = (frac * (count - 1) as f32).round() as usize;
+                                        mnk_apply(s, id, choice_idx.min(count - 1));
                                     }
                                 }
                                 _ => {}

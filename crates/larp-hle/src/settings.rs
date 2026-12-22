@@ -39,7 +39,7 @@ use larp_game::settings::{BLOCK_SIZE, Kind, Page, SETTINGS, Setting, Target, Whe
 use larp_gpu::overlay::ingame;
 
 pub use menu::{
-    BACK, CONFIRM, DOWN, FIRST_PERSON, LEFT, NEXT_PAGE, POPULATION_TOGGLE, PREV_PAGE, RESET, RESET_ALL, RIGHT, TOGGLE, UP, from_pad, input,
+    BACK, CONFIRM, DOWN, FIRST_PERSON, LEFT, NEXT_PAGE, PREV_PAGE, RESET, RESET_ALL, RIGHT, TOGGLE, UP, from_pad, input,
     closing_sources, full_asked, input_with_keys, is_open, open_asked_full,
 };
 pub use overlay::{OverlaySettings, overlay_boot};
@@ -757,7 +757,7 @@ pub fn env_value(s: &Setting, text: &str) -> Option<f64> {
         }
         // The levels down, 0 to 2 (0 or 1 for a switch), or one of the
         // option's own values.
-        Target::TextureDetail | Target::FirstPerson | Target::PopulationHotkey => match text.trim() {
+        Target::TextureDetail | Target::FirstPerson => match text.trim() {
             "0" => Some(0.0),
             "1" => Some(1.0),
             "2" if s.target == Target::TextureDetail => Some(2.0),
@@ -931,7 +931,6 @@ fn ours(target: Target, value: Option<f64>) {
         Target::HdrTonemap { field } => larp_gpu::tonemap::ask(field, value),
         Target::NvapiCvv => larp_gpu::nvapi::ask(value.is_some_and(|v| v >= 0.5)),
         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
-        Target::PopulationHotkey => super::settings::menu::set_population_hotkey(value == Some(1.0)),
         Target::FrameWarp => larp_gpu::framewarp::set_enabled(value.is_some_and(|v| v >= 0.5)),
         Target::FrameWarpWithFg => larp_gpu::framewarp::set_with_fg(value.is_none_or(|v| v >= 0.5)),
         Target::FrameWarpReach => larp_gpu::framewarp::set_max_deg(value),
@@ -1002,7 +1001,7 @@ fn ours_status(target: Target) -> String {
         Target::NvapiCvv => larp_gpu::nvapi::status(),
         Target::FrameWarp | Target::FrameWarpWithFg | Target::FrameWarpReach => larp_gpu::framewarp::menu_status(),
         Target::HdrTonemap { .. } => larp_gpu::tonemap::status(),
-        Target::RrScale | Target::RrPreset | Target::VramLimit | Target::TextureBias | Target::Language | Target::FirstPerson | Target::PopulationHotkey | Target::Field { .. } | Target::OutputSize { .. } => String::new(),
+        Target::RrScale | Target::RrPreset | Target::VramLimit | Target::TextureBias | Target::Language | Target::FirstPerson | Target::Field { .. } | Target::OutputSize { .. } => String::new(),
     }
 }
 
@@ -1657,7 +1656,6 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::HdrTonemap { .. }
             | Target::NvapiCvv
             | Target::FirstPerson
-            | Target::PopulationHotkey
             | Target::FrameWarp
             | Target::FrameWarpWithFg
             | Target::FrameWarpReach
@@ -1725,7 +1723,6 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::HdrTonemap { .. }
             | Target::NvapiCvv
             | Target::FirstPerson
-            | Target::PopulationHotkey
             | Target::FrameWarp
             | Target::FrameWarpWithFg
             | Target::FrameWarpReach

@@ -257,26 +257,19 @@ pub fn show_top_toast(title: &str, status: &str, active: bool) {
     const COLUMNS: u16 = 40;
     let ticket = TOP_TOAST_GEN.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1;
     let status_w = larp_core::i18n::display_width(status) as u16;
-    let bar_colour = if active { [100, 210, 255] } else { [255, 194, 75] };
     let panel = Panel {
         columns: COLUMNS,
-        rows: vec![
-            Row {
-                band: Band::Plain,
-                spans: vec![
-                    Span { column: 0, text: title.to_owned(), tone: Tone::Text },
-                    Span {
-                        column: COLUMNS.saturating_sub(status_w),
-                        text: status.to_owned(),
-                        tone: if active { Tone::Value } else { Tone::Fixed },
-                    },
-                ],
-            },
-            Row {
-                band: Band::Meter { parts: vec![(u16::MAX, bar_colour)], mark: None, thick: 3 },
-                spans: Vec::new(),
-            },
-        ],
+        rows: vec![Row {
+            band: Band::Plain,
+            spans: vec![
+                Span { column: 0, text: title.to_owned(), tone: Tone::Text },
+                Span {
+                    column: COLUMNS.saturating_sub(status_w),
+                    text: status.to_owned(),
+                    tone: if active { Tone::Value } else { Tone::Fixed },
+                },
+            ],
+        }],
     }
     .fit(COLUMNS);
     show_at_top(panel);

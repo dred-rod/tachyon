@@ -195,7 +195,6 @@ const SCHEMA = {
       { key: 'view_distance', label: 'Дальность прорисовки', type: 'select', def: '1.00', opts: [['0.75','0.75×'],['0.85','0.85×'],['1.00','1.00×'],['1.15','1.15×'],['1.25','1.25×']] },
       { key: 'crowd_density', label: 'Плотность пешеходов', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
       { key: 'traffic_density', label: 'Плотность транспорта', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
-      { key: 'population_hotkey', label: 'Без авто и пешеходов (F4)', type: 'switch', on: 'on', off: 'off' },
     ]},
     { section: 'Эффекты', items: [
       { key: 'depth_of_field', label: 'Глубина резкости', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
@@ -3345,8 +3344,8 @@ window.__onLaunchState = (state, msg) => {
   }
   S.launch_state = state;
   S.launch_msg = msg;
-  const dot = document.getElementById('status-dot');
-  dot.className = 'dot' + (state === 'checking' || state === 'running' ? ' busy' : state === 'error' ? ' warn' : '');
+  const pill = document.getElementById('status-pill');
+  if (pill) pill.className = 'status-pill' + (state === 'checking' || state === 'running' ? ' busy' : state === 'error' ? ' warn' : '');
   document.getElementById('status-text').textContent = formatStatusText();
   renderFooterBar();
   if (changed) renderContent();
@@ -3412,7 +3411,11 @@ document.addEventListener('mousedown', e => {
 
 function boot() {
   try {
+    if (window.__INIT_OPTIONS && typeof window.__INIT_OPTIONS === 'object') {
+      S.options = Object.assign({}, window.__INIT_OPTIONS);
+    }
     renderTabs();
+    renderSysCard();
     renderFooterBar();
     renderContent();
     sendIpc({ cmd: 'init' });

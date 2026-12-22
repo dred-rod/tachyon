@@ -28,15 +28,6 @@ pub const NEXT_PAGE: u32 = 0x80;
 pub const TOGGLE: u32 = 0x100;
 /// Not the menu's: F7 switches the `first_person` option, menu open or not.
 pub const FIRST_PERSON: u32 = 0x200;
-/// Not the menu's: F4 toggles crowd & traffic density to 0% and back when allowed.
-pub const POPULATION_TOGGLE: u32 = 0x1000;
-
-static POPULATION_HOTKEY_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static SAVED_POPULATION: std::sync::Mutex<Option<(Option<usize>, Option<usize>)>> = std::sync::Mutex::new(None);
-
-pub(super) fn set_population_hotkey(on: bool) {
-    POPULATION_HOTKEY_ON.store(on, std::sync::atomic::Ordering::Release);
-}
 /// The row picked back to its default (X on a pad, Space).
 pub const RESET: u32 = 0x400;
 /// Every option of the tab back to its default, asked first (Y on a pad, F).
@@ -354,6 +345,18 @@ pub fn input_with_keys(held: u32, anything: bool, raw_vks: &[u8]) -> bool {
     blocked
 }
 
+pub(super) fn start_rebind(s: &mut State, control_idx: usize) {
+    mnk::set_capturing_rebind(true);
+    s.menu.rebind = Some(Rebind {
+        control_idx,
+        wait_release: true,
+    });
+}
+
+pub(super) fn rebind_control_idx(s: &State) -> Option<usize> {
+    s.menu.rebind.map(|rb| rb.control_idx)
+}
+
 pub(super) fn step(s: &mut State, held: u32, anything: bool, raw_vks: &[u8]) -> bool {
     // The settings import's file dialog ran on a thread of its own: take its
     // result, and give the title and the menu nothing while it is open.
@@ -468,31 +471,6 @@ pub(super) fn step(s: &mut State, held: u32, anything: bool, raw_vks: &[u8]) -> 
     {
         // Its choices are off, on.
         change(s, o, Some(usize::from(!crate::firstperson::on())));
-        if s.menu.open {
-            show(s);
-        }
-    }
-    if pressed & POPULATION_TOGGLE != 0
-        && POPULATION_HOTKEY_ON.load(std::sync::atomic::Ordering::Acquire)
-        && let Some(ci) = s.opts.iter().position(|o| o.def.target == Target::CrowdDensity)
-        && let Some(ti) = s.opts.iter().position(|o| o.def.target == Target::TrafficDensity)
-    {
-        let cur_c = s.opts[ci].running;
-        let cur_t = s.opts[ti].running;
-        let mut saved = SAVED_POPULATION.lock().unwrap_or_else(|e| e.into_inner());
-        let is_ru = larp_core::i18n::language() == "ru";
-        let title = if is_ru { "Трафик и пешеходы (F4)" } else { "Traffic & crowd (F4)" };
-        if cur_c != Some(0) || cur_t != Some(0) {
-            *saved = Some((cur_c, cur_t));
-            change(s, ci, Some(0));
-            change(s, ti, Some(0));
-            larp_gpu::overlay::show_top_toast(title, if is_ru { "Выкл (0%)" } else { "Off (0%)" }, false);
-        } else {
-            let (prev_c, prev_t) = saved.take().unwrap_or((None, None));
-            change(s, ci, prev_c);
-            change(s, ti, prev_t);
-            larp_gpu::overlay::show_top_toast(title, if is_ru { "Вкл" } else { "On" }, true);
-        }
         if s.menu.open {
             show(s);
         }
@@ -876,26 +854,6 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
         was,
         s.opts[o].text(to)
     );
-    if def.target == Target::PopulationHotkey
-        && let Some(ci) = s.opts.iter().position(|x| x.def.target == Target::CrowdDensity)
-        && let Some(ti) = s.opts.iter().position(|x| x.def.target == Target::TrafficDensity)
-    {
-        let mut saved_pop = SAVED_POPULATION.lock().unwrap_or_else(|e| e.into_inner());
-        if to == Some(1) {
-            let cur_c = s.opts[ci].wanted;
-            let cur_t = s.opts[ti].wanted;
-            if cur_c != Some(0) || cur_t != Some(0) {
-                *saved_pop = Some((cur_c, cur_t));
-                drop(saved_pop);
-                change(s, ci, Some(0));
-                change(s, ti, Some(0));
-            }
-        } else if let Some((prev_c, prev_t)) = saved_pop.take() {
-            drop(saved_pop);
-            change(s, ci, prev_c);
-            change(s, ti, prev_t);
-        }
-    }
 }
 
 pub(super) fn apply_pick(s: &mut State, o: usize, to: Pick) -> When {

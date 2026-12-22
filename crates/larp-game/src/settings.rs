@@ -90,8 +90,6 @@ pub enum Target {
     /// Live crowd / traffic population density multiplier (0.0..=1.5).
     CrowdDensity,
     TrafficDensity,
-    /// Allows F5 to temporarily toggle crowd & traffic density to 0% and back.
-    PopulationHotkey,
     /// Display language for the layer's menu, overlay and advisor
     /// (`larp_core::i18n`): index into `LANGUAGE_TAGS`, or `None` for auto.
     Language,
@@ -141,7 +139,6 @@ impl Target {
             Target::NvapiCvv => Some("off"),
             Target::Language => Some("auto"),
             Target::FirstPerson => Some("off"),
-            Target::PopulationHotkey => Some("off"),
             Target::FrameWarp => Some("on"),
             Target::FrameWarpWithFg => Some("on"),
             Target::FrameWarpReach => Some("2.0"),
@@ -187,7 +184,6 @@ impl Target {
             | Target::FrameWarpReach
             | Target::CrowdDensity
             | Target::TrafficDensity
-            | Target::PopulationHotkey
             | Target::Language => false,
         }
     }
@@ -715,16 +711,6 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Now,
         env: Some("LARP_TRAFFIC_DENSITY"),
-    },
-    Setting {
-        key: "population_hotkey",
-        page: Page::Picture,
-        label: "Без авто и пешеходов (F4)",
-        about: "Разрешает клавишу F4 для временного отключения пешеходов и транспорта в 0% и возврата обратно.",
-        target: Target::PopulationHotkey,
-        choices: SWITCH,
-        when: When::Now,
-        env: Some("LARP_POPULATION_HOTKEY"),
     },
     Setting {
         key: "vram_limit",

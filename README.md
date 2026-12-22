@@ -65,6 +65,15 @@ New installations automatically match your Windows display language (**10 langua
 
 The runtime source is at the repository root (`Cargo.toml`, `crates/`, `apps/`), and the launcher source is in [`launcher/`](launcher/).
 
+## Support
+
+If **Tachyon** helped you, you can support ongoing development and future updates:
+
+- **TON (`TON / USDT (TON)`):** `UQAHjdacLns_MZCfCz038NxPrmDQLApS8ujhbSA6mqpIKvHz`
+- **Ethereum (`ETH / USDT (ERC20)`):** `0x8e7E9244209e3B78Cfd401A29a0AB7d95adA1b26`
+- **TRON (`TRX / USDT (TRC20)`):** `TVLgCdx8WFNntgcHZJvVeF6atj1aocAWTy`
+- **Bitcoin (`BTC`):** `bc1qpclczwtwv7kjjte7h32xjfkn0h32aj9s9vkym3`
+
 ## License & Credits
 
 Licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE) for full terms.

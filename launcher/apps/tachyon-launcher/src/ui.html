@@ -379,6 +379,33 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
 .chg-tag{font:700 13px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#8dd7ff}
 .chg-date{font:500 11.5px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#8fa3b6}
 .chg-body{font:400 12.5px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#d6e3ef;white-space:pre-wrap}
+.sup-list{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.sup-card{
+  display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;
+  border:1px solid rgba(100,210,255,.16);background:rgba(6,16,28,.55);
+}
+.sup-icon{
+  width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;
+}
+.sup-icon.ton{background:rgba(0,152,234,.18);color:#33b5ff}
+.sup-icon.eth{background:rgba(98,126,234,.18);color:#8fa6ff}
+.sup-icon.trx{background:rgba(235,0,41,.16);color:#ff5c72}
+.sup-icon.btc{background:rgba(247,147,26,.18);color:#ffaa3b}
+.sup-info{flex:1;min-width:0}
+.sup-head{display:flex;align-items:baseline;gap:7px;margin-bottom:3px}
+.sup-name{font:700 13px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#fff}
+.sup-net{font:500 11px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#8fa3b6}
+.sup-addr{
+  font:500 11.5px/1.2 Consolas,"Cascadia Mono",monospace;color:#cbe4f7;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:all;
+}
+.sup-copy{
+  appearance:none;height:30px;padding:0 11px;border-radius:8px;flex:none;cursor:pointer;
+  border:1px solid rgba(100,210,255,.26);background:rgba(16,42,64,.82);color:#cbe4f7;
+  font:600 12px/1 "Segoe UI Variable Text","Segoe UI",sans-serif;transition:background .12s,border-color .12s,color .12s;
+}
+.sup-copy:hover{background:rgba(28,66,98,.92);border-color:rgba(100,210,255,.5);color:#fff}
+.sup-copy.copied{background:rgba(36,161,105,.22);border-color:rgba(61,220,151,.55);color:#6ef0b4}
 </style>
 </head>
 <body>
@@ -424,11 +451,12 @@ input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
   <div class="dropdown" id="dropdown"></div>
   <div class="launch-menu" id="launch-menu"></div>
   <div class="support-modal-bg" id="support-modal">
-    <div class="support-modal" role="dialog" aria-modal="true">
+    <div class="support-modal" style="max-width:490px" role="dialog" aria-modal="true">
       <div class="support-modal-head">
         <div class="support-modal-title" id="support-title"></div>
       </div>
-      <div class="support-modal-body" id="support-body"></div>
+      <div class="support-modal-body" id="support-body" style="margin-bottom:12px"></div>
+      <div class="sup-list" id="support-list"></div>
       <div class="support-modal-foot">
         <button class="btn-sec" id="support-close" type="button"></button>
       </div>

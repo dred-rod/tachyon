@@ -160,9 +160,7 @@ const SCHEMA = {
       { key: 'frame_rate', label: 'Лимит FPS', type: 'select', def: 'menu', opts: [['menu','Из игры'],['20','20 FPS'],['30','30 FPS'],['40','40 FPS'],['60','60 FPS'],['120','120 FPS']] },
       { key: 'vsync', label: 'Вертикальная синхронизация', type: 'switch', on: 'on', off: 'off' },
       { key: 'no_tearing', label: 'Без разрывов (Tearing)', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
-      { key: 'frame_pacing', label: 'Frame Pacing', type: 'select', def: 'cap', opts: [['cap','Cap'],['auto','Авто'],['off','Выкл']] },
-      { key: 'pacing_fps', label: 'Целевой FPS (pacing_fps)', type: 'select', def: 'auto', opts: [['auto','Авто'],['30','30 FPS'],['40','40 FPS'],['60','60 FPS'],['90','90 FPS'],['120','120 FPS']] },
-      { key: 'background_fps', label: 'FPS в фоне', type: 'select', def: 'default', opts: [['default','Авто'],['off','Без лимита'],['30','30 FPS'],['10','10 FPS']] },
+      { key: 'frame_pacing', label: 'Плавный frame pacing', type: 'select', def: 'cap', opts: [['cap','Cap'],['auto','Авто'],['off','Выкл']] },
     ]},
     { section: 'HDR', items: [
       { key: 'hdr', label: 'Native HDR', type: 'switch', on: 'on', off: 'off' },

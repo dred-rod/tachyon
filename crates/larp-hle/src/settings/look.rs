@@ -98,8 +98,8 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     (
         "Graphics",
         &[
-            ("Image quality", &["upscaler", "upscaler_mode", "ray_reconstruction", "upscaler_sharpening", "upscaler_sharpener"]),
-            ("Smoothness and response", &["frame_generation", "frame_generator", "reflex", "frame_warp", "frame_warp_reach", "frame_warp_with_fg", "frame_pacing"]),
+            ("Image quality", &["upscaler", "upscaler_mode", "ray_reconstruction", "upscaler_sharpener", "upscaler_sharpening"]),
+            ("Smoothness and response", &["frame_generation", "frame_generator", "reflex", "frame_warp", "frame_warp_reach", "frame_pacing"]),
             ("Detail", &["texture_detail", "draw_scale", "crowd_density", "traffic_density", "population_hotkey"]),
             ("Effects", &["motion_blur", "+depth_of_field", "color_filter", "vignette", "aim_vignette", "dark_edges", "heat_haze", "rain_fix"]),
             ("Ray tracing", &["+rt_experimental", "+rt_ultra"]),
@@ -132,7 +132,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         &[
             ("look.section.language", &["language"]),
             ("look.section.menu", &["*export", "*import", "*restart"]),
-            ("look.section.panels", &["+panel_shown", "+perf_overlay", "+panel_scale", "+menu_scale", "+menu_opacity", "+panel_opacity", "+panel_offset_x", "+panel_offset_y"]),
+            ("look.section.panels", &["+panel_shown", "+perf_overlay", "+hide_pipeline_banner", "+panel_scale", "+menu_scale", "+menu_opacity", "+panel_opacity", "+panel_offset_x", "+panel_offset_y"]),
             ("Memory", &["+stream_budget", "+card_budget", "vram_limit", "*heap", "nvapi_cvv"]),
         ],
     ),
@@ -231,16 +231,6 @@ fn tabs(s: &State) -> Vec<Tab> {
                 .collect(),
         })
         .collect();
-    // Tested options this layout does not name: under "Other" in the first tab.
-    let other: Vec<Item> = (0..s.opts.len())
-        .filter(|&o| {
-            !placed[o]
-                && s.opts[o].def.page == Page::Picture
-                && s.opts[o].def.key != "frame_warp_with_fg"
-        })
-        .map(Item::Opt)
-        .collect();
-    tabs[0].sections.push(Section { title: "look.section.other", items: other });
     let mut untested: Vec<Vec<Item>> = vec![Vec::new(); UNTESTED_TABS.len()];
     for (o, opt) in s.opts.iter().enumerate() {
         if opt.def.page == Page::Untested {
@@ -306,12 +296,28 @@ fn tr_label(key: &str) -> &str {
 /// the help lists them; none for a row whose value is not chosen here.
 fn default_choice_idx(opt: &super::Opt) -> Option<usize> {
     if let Some(ours) = opt.def.target.layer_default() {
-        opt.def.choices.iter().position(|c| c.text == ours)
-    } else if let Some(title) = opt.title {
-        opt.def.choices.iter().position(|c| c.value == title)
-    } else {
-        None
+        if let Some(idx) = opt.def.choices.iter().position(|c| c.text.eq_ignore_ascii_case(ours)) {
+            return Some(idx);
+        }
     }
+    if let Some(title) = opt.title {
+        if let Some(idx) = opt.def.choices.iter().position(|c| c.value == title) {
+            return Some(idx);
+        }
+    }
+    let layer = opt.def.target.layer_default().is_some();
+    let short = larp_core::i18n::text(if layer { "menu.value.default" } else { "menu.value.title" });
+    let shown = opt.display_text(None);
+    if let Some(detail) = shown.strip_prefix(short).map(str::trim).and_then(|d| d.strip_prefix('(')).and_then(|d| d.strip_suffix(')')) {
+        let count = opt_choice_count(opt);
+        for i in 0..count {
+            let ct = opt.display_text(Some(i));
+            if ct.eq_ignore_ascii_case(detail) || detail.to_ascii_lowercase().starts_with(&ct.to_ascii_lowercase()) {
+                return Some(i);
+            }
+        }
+    }
+    None
 }
 
 fn rr_on(opt: &super::Opt) -> bool {
@@ -851,6 +857,8 @@ fn view(s: &State) -> View {
                         "panel_opacity" => "Прозрачность статистики (F9)",
                         "panel_offset_x" => "Отступ статистики (X)",
                         "panel_offset_y" => "Отступ статистики (Y)",
+                        "hide_pipeline_banner" if larp_core::i18n::language().starts_with("ru") => "Скрывать индикатор шейдеров",
+                        "hide_pipeline_banner" => "Hide shader progress",
                         "rt_experimental" if larp_core::i18n::language().starts_with("ru") => "Экспериментальный RT",
                         "rt_experimental" => "Experimental RT",
                         "rt_ultra" if larp_core::i18n::language().starts_with("ru") => "Трассировка лучей (RT Ultra)",
@@ -942,15 +950,18 @@ fn view(s: &State) -> View {
                             } else {
                                 Control::Choice
                             };
-                            let label = if opt.def.key == "frame_warp" {
-                                "Reflex Frame Warp".to_owned()
-                            } else {
-                                label
+                            let ru = larp_core::i18n::language().starts_with("ru");
+                            let label = match opt.def.key {
+                                "frame_warp" => "Reflex 2 Frame Warp".to_owned(),
+                                "frame_warp_reach" if ru => "Угол Frame Warp".to_owned(),
+                                "upscaler_sharpener" if ru => "Метод резкости".to_owned(),
+                                "upscaler_sharpening" if ru => "Сила резкости".to_owned(),
+                                _ => label,
                             };
                             let pending = opt.wanted != opt.running && matches!(opt.when(s.live), When::Start(_));
                             pending_any |= pending;
                             let values: Vec<String> = values.into_iter().enumerate().map(|(j, v)| with_size(s, opt, j.checked_sub(1), v)).collect();
-                            let shown = opt_display_idx(opt, opt.wanted);
+                            let shown = opt_display_idx(opt, opt.wanted).or_else(|| default_choice_idx(opt));
                             let value = with_size(s, opt, shown, opt.display_text(shown));
                             Line::Row { label, value, values, control, dim: unused(s, opt), pending }
                         }
@@ -1242,6 +1253,22 @@ fn unused(s: &State, opt: &super::Opt) -> bool {
 /// The render size of a value of the render scale or of the upscaler's mode,
 /// after its name: "2/3 · 1280 × 720".
 fn with_size(s: &State, opt: &super::Opt, pick: Option<usize>, text: String) -> String {
+    let text = match opt.def.key {
+        "upscaler" => match text.as_str() {
+            "dlss" => "DLSS".to_owned(),
+            "fsr" => "FSR".to_owned(),
+            "xess" => "XeSS".to_owned(),
+            "off" if larp_core::i18n::language().starts_with("ru") => "TAAU / Выкл".to_owned(),
+            _ => text,
+        },
+        "upscaler_sharpener" => match text.as_str() {
+            "rcas" => "RCAS".to_owned(),
+            "cas" => "CAS".to_owned(),
+            "nis" => "NIS".to_owned(),
+            _ => text,
+        },
+        _ => text,
+    };
     let (w, h) = output_size(s);
     let size = match opt.def.key {
         "scaling_mode" => {

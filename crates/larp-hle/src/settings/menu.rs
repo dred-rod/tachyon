@@ -876,6 +876,26 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
         was,
         s.opts[o].text(to)
     );
+    if def.target == Target::PopulationHotkey
+        && let Some(ci) = s.opts.iter().position(|x| x.def.target == Target::CrowdDensity)
+        && let Some(ti) = s.opts.iter().position(|x| x.def.target == Target::TrafficDensity)
+    {
+        let mut saved_pop = SAVED_POPULATION.lock().unwrap_or_else(|e| e.into_inner());
+        if to == Some(1) {
+            let cur_c = s.opts[ci].wanted;
+            let cur_t = s.opts[ti].wanted;
+            if cur_c != Some(0) || cur_t != Some(0) {
+                *saved_pop = Some((cur_c, cur_t));
+                drop(saved_pop);
+                change(s, ci, Some(0));
+                change(s, ti, Some(0));
+            }
+        } else if let Some((prev_c, prev_t)) = saved_pop.take() {
+            drop(saved_pop);
+            change(s, ci, prev_c);
+            change(s, ti, prev_t);
+        }
+    }
 }
 
 pub(super) fn apply_pick(s: &mut State, o: usize, to: Pick) -> When {

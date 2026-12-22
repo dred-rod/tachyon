@@ -1744,6 +1744,21 @@ fn finished() {
 /// the picture while pipelines are being made, a bar and "made / of" for
 /// the batch since the queue was last empty (while the title is held, and
 /// later for a batch of [`SHOWN_FROM`] or more), and that ends the hold.
+static HIDE_BANNER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_hide_banner(hide: bool) {
+    HIDE_BANNER.store(if hide { 2 } else { 1 }, Ordering::Release);
+}
+
+pub fn hide_banner() -> bool {
+    match HIDE_BANNER.load(Ordering::Acquire) {
+        1 => false,
+        2 => true,
+        _ => std::env::var("LARP_HIDE_SHADER_PROGRESS")
+            .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")),
+    }
+}
+
 fn progress() {
     /// A batch smaller than this after the hold is not shown: a handful
     /// made in play would flash the bar.
@@ -1810,7 +1825,11 @@ fn progress() {
             } else {
                 empty_since = None;
             }
-            if (hold || of >= SHOWN_FROM) && shown != Some((made, of, loading_cache)) {
+            if hide_banner() {
+                if shown.take().is_some() {
+                    crate::overlay::hide_top();
+                }
+            } else if (hold || of >= SHOWN_FROM) && shown != Some((made, of, loading_cache)) {
                 shown = Some((made, of, loading_cache));
                 crate::overlay::show_at_top(progress_panel(made, of, loading_cache));
             }

@@ -1549,6 +1549,7 @@ pub(crate) mod replaced;
 pub(crate) mod dual;
 pub(crate) mod gfx_canon;
 pub(crate) mod make;
+pub use make::set_hide_banner;
 pub mod precompile;
 mod roots;
 pub(crate) mod cs_canon;

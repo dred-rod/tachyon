@@ -97,9 +97,9 @@ pub fn backend_streamline() -> bool {
         let with_fg = crate::framewarp::with_fg();
         let wanted = backend_streamline_from(env.as_deref(), preferred, false, with_fg);
         let active = backend_streamline_from(env.as_deref(), preferred, warp, with_fg);
-        if wanted && warp {
+        if wanted && warp && !active {
             tracing::info!(
-                "frame generation: Streamline swap-chain proxy disabled while Reflex 2 Frame Warp is active;                  using native host-paced presenter"
+                "frame generation: Streamline swap-chain proxy disabled while Reflex 2 Frame Warp is active; using native host-paced presenter"
             );
         } else if active && env.as_deref().is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "streamline" | "sl")) {
             tracing::info!("frame generation: Streamline backend asked for (LARP_FG_BACKEND=streamline)");

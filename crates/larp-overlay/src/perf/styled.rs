@@ -257,19 +257,19 @@ pub(super) fn halo(view: &PerfView, scale: f32, opacity: u32) -> Picture {
 /// scene shows through, a cold light blooms behind a single centred figure,
 /// the figures underneath stay quiet and the graph is the only strong ink.
 pub(super) fn lumen(view: &PerfView, scale: f32, opacity: u32) -> Picture {
-    const W: f32 = 444.0;
-    const H: f32 = 166.0;
+    const W: f32 = 356.0;
+    const H: f32 = 186.0;
     let mut c = Canvas::panel(Size::new(W, H), scale, Rgb::hex(0x070a12), opacity);
-    c.glow(Point::new(W / 2.0, 30.0), 102.0, Rgb::hex(0x0a84ff), 0.25);
-    c.glow(Point::new(W - 38.0, 76.0), 58.0, VIOLET, 0.10);
-    let _ = crate::brand::logo_faded(&mut c, W - 12.0, 22.0, W * 0.24, 0.5);
+    c.glow(Point::new(W / 2.0, 30.0), 96.0, Rgb::hex(0x0a84ff), 0.25);
+    c.glow(Point::new(W - 34.0, 76.0), 52.0, VIOLET, 0.10);
+    let _ = crate::brand::logo_faded(&mut c, W - 14.0, 22.0, W * 0.26, 0.55);
 
     if let Some(badge) = generation_badge(view) {
-        left(&mut c, 16.0, 13.0, &badge, TextStyle::new(Face::SemiBold, 8.5), BLUE);
+        left(&mut c, 16.0, 14.0, &badge, TextStyle::new(Face::SemiBold, 11.0), BLUE);
     }
     let hero = TextStyle::new(Face::Heading, 42.5);
     let number = fps_text(shown(view));
-    let unit = TextStyle::new(Face::SemiBold, 10.5);
+    let unit = TextStyle::new(Face::SemiBold, 12.5);
     let l = measure(&number, hero);
     let u = measure("fps", unit);
     let total = l + 5.0 + u;
@@ -288,9 +288,9 @@ pub(super) fn lumen(view: &PerfView, scale: f32, opacity: u32) -> Picture {
     }
     parts.push(format!("1% {low1}"));
     parts.push(format!("0.1% {low01}"));
-    let detail = TextStyle::new(Face::SemiBold, 9.6);
-    let text = parts.join("  ·  ");
-    centered(&mut c, W / 2.0, 56.0, &text, detail, WHITE.mix(MUTED, 0.55));
+    let detail = TextStyle::new(Face::SemiBold, 11.5);
+    let text = parts.join(" · ");
+    centered(&mut c, W / 2.0, 56.0, &text, detail, WHITE.mix(MUTED, 0.45));
 
     let graph = Rect::new(16.0, 72.0, W - 32.0, 22.0);
     let base_y = (graph.bottom() - (0.6 / 1.4) * graph.height).round();
@@ -318,8 +318,8 @@ pub(super) fn lumen(view: &PerfView, scale: f32, opacity: u32) -> Picture {
         .full
         .as_deref()
         .map_or("—".to_owned(), |f| percent(f.cpu.as_ref().map(|cpu| cpu.own)));
-    let label_st = TextStyle::new(Face::SemiBold, 10.5);
-    let val_st = TextStyle::new(Face::SemiBold, 13.0);
+    let label_st = TextStyle::new(Face::SemiBold, 11.5);
+    let val_st = TextStyle::new(Face::SemiBold, 14.5);
     let stats = [("GPU", &gpu), ("VRAM", &vram), ("CPU", &cpu)];
     let col_w = (W - 32.0) / 3.0;
     for (i, (k, v)) in stats.iter().enumerate() {
@@ -328,11 +328,19 @@ pub(super) fn lumen(view: &PerfView, scale: f32, opacity: u32) -> Picture {
         let vw = measure(v, val_st);
         let x = match i {
             0 => x0,
-            1 => x0 + (col_w - (kw + 6.0 + vw)) / 2.0,
-            _ => x0 + col_w - (kw + 6.0 + vw),
+            1 => x0 + (col_w - (kw + 5.0 + vw)) / 2.0,
+            _ => x0 + col_w - (kw + 5.0 + vw),
         };
         left(&mut c, x, 134.0, k, label_st, MUTED);
-        left(&mut c, x + kw + 6.0, 134.0, v, val_st, WHITE);
+        left(&mut c, x + kw + 5.0, 134.0, v, val_st, WHITE);
+    }
+    if let Some((render, out)) = view.render {
+        let res_txt = if render != out {
+            format!("{}×{} → {}×{}", render[0], render[1], out[0], out[1])
+        } else {
+            format!("{}×{}", out[0], out[1])
+        };
+        centered(&mut c, W / 2.0, 161.0, &res_txt, TextStyle::new(Face::SemiBold, 12.0), BLUE.mix(WHITE, 0.35));
     }
     c.outline(Rect::new(0.0, 0.0, W, H), 26.0, 1.0, Rgb::hex(0x243246));
     c.finish(26.0)
@@ -341,7 +349,7 @@ pub(super) fn lumen(view: &PerfView, scale: f32, opacity: u32) -> Picture {
 /// **Lumen Mini** — the smallest face: the shown frame rate and the strip.
 /// Nothing else: no label, no lows, no box inside the box.
 pub(super) fn lumen_mini(view: &PerfView, scale: f32, opacity: u32) -> Picture {
-    const W: f32 = 340.0;
+    const W: f32 = 356.0;
     const H: f32 = 70.0;
     let mut c = Canvas::panel(Size::new(W, H), scale, Rgb::hex(0x070a12), opacity);
     c.glow(Point::new(31.0, 18.0), 46.0, Rgb::hex(0x0a84ff), 0.24);
@@ -393,20 +401,20 @@ fn gigabytes(bytes: u64) -> f32 {
 /// figure, its graph and the slow tail come first; the machine's figures sit
 /// underneath in two columns with thin meters, no boxes inside the card.
 pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
-    const W: f32 = 396.0;
-    const H: f32 = 500.0;
-    const PAD: f32 = 20.0;
+    const W: f32 = 356.0;
+    const H: f32 = 556.0;
+    const PAD: f32 = 18.0;
     let mut c = Canvas::panel(Size::new(W, H), scale, Rgb::hex(0x070a12), opacity);
-    c.glow(Point::new(120.0, 50.0), 170.0, Rgb::hex(0x0a84ff), 0.13);
-    c.glow(Point::new(320.0, 290.0), 140.0, VIOLET, 0.055);
-    let _ = crate::brand::logo_faded(&mut c, W - 14.0, H - 18.0, W * 0.24, 0.5);
+    c.glow(Point::new(110.0, 50.0), 160.0, Rgb::hex(0x0a84ff), 0.13);
+    c.glow(Point::new(290.0, 290.0), 130.0, VIOLET, 0.055);
+    let _ = crate::brand::logo_faded(&mut c, W - PAD, H - 22.0, W * 0.30, 0.65);
 
     let cap = TextStyle::new(Face::Bold, 13.5);
     let hero = TextStyle::new(Face::Heading, 62.0);
-    let unit = TextStyle::new(Face::SemiBold, 11.0);
-    let val = TextStyle::new(Face::SemiBold, 18.5);
-    let small = TextStyle::new(Face::SemiBold, 13.5);
-    let tiny = TextStyle::new(Face::Regular, 13.5);
+    let unit = TextStyle::new(Face::SemiBold, 12.0);
+    let val = TextStyle::new(Face::SemiBold, 16.5);
+    let val_row = TextStyle::new(Face::SemiBold, 14.0);
+    let tiny = TextStyle::new(Face::Regular, 13.0);
     let track = Rgb::hex(0x1b2634);
 
     if let Some(badge) = generation_badge(view) {
@@ -414,15 +422,13 @@ pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
     } else {
         left(&mut c, PAD, 15.0, "PERFORMANCE", cap, MUTED);
     }
-    let mut tag: Vec<String> = Vec::new();
-    if let Some(badge) = generation_badge(view) {
-        tag.push(badge);
-    }
-    if let Some((render, out)) = view.render.filter(|(r, o)| r != o) {
-        tag.push(format!("{}×{} → {}×{}", render[0], render[1], out[0], out[1]));
-    }
-    if false && !tag.is_empty() {
-        right(&mut c, W - PAD, 15.0, &tag.join("   "), cap, BLUE);
+    if let Some((render, out)) = view.render {
+        let res_txt = if render != out {
+            format!("{}×{} → {}×{}", render[0], render[1], out[0], out[1])
+        } else {
+            format!("{}×{}", out[0], out[1])
+        };
+        right(&mut c, W - PAD, 15.0, &res_txt, TextStyle::new(Face::SemiBold, 11.5), BLUE);
     }
 
     let number = fps_text(shown(view));
@@ -479,7 +485,7 @@ pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
     let right_x = PAD;
     let left_w = W - 2.0 * PAD;
     let right_w = W - 2.0 * PAD;
-    let lower = 158.0;
+    let lower = 172.0;
 
     // GPU: busy, its meter, then the quiet sentence under it.
     left(&mut c, left_x, 174.0, "GPU", cap, MUTED);
@@ -496,21 +502,38 @@ pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
         left(&mut c, left_x, 197.0, &gpu_note.join(" · "), tiny, MUTED);
     }
 
-    // CPU: the process's share (the panel's own "CPU"), with the thread and PC context.
+    // CPU: the process's share vs whole PC, dual-layer meter, core peak & temperature.
     let cpu_own = full.cpu.as_ref().map_or(0.0, |c| c.own);
+    let cpu_pc = full.cpu.as_ref().map_or(0.0, |c| c.pc);
     left(&mut c, left_x, 216.0, "CPU", cap, MUTED);
-    right(&mut c, left_x + left_w, 216.0, &percent(full.cpu.as_ref().map(|c| c.own)), val, WHITE);
-    bar(&mut c, left_x, 226.0, left_w, 4.5, cpu_own / 100.0, BLUE, track);
+    let cpu_head = if full.cpu.is_some() {
+        format!("{cpu_own:.0}%  /  PC {cpu_pc:.0}%")
+    } else {
+        "—".to_owned()
+    };
+    right(&mut c, left_x + left_w, 216.0, &cpu_head, val, WHITE);
+    bar(&mut c, left_x, 226.0, left_w, 4.5, cpu_pc / 100.0, VIOLET.mix(track, 0.35), track);
+    if cpu_own > 0.0 {
+        let own_w = (left_w * (cpu_own / 100.0).clamp(0.0, 1.0)).max(4.5);
+        c.rounded(Rect::new(left_x, 226.0, own_w, 4.5), 2.25, BLUE);
+    }
     if let Some(cpu) = &full.cpu {
         let mut parts = Vec::new();
         if let Some(t) = cpu.busiest_thread.filter(|v| v.is_finite()) {
-            parts.push(format!("busiest thread {t:.0}%"));
+            parts.push(format!("core {t:.0}%"));
         }
-        if let Some(t) = full.cpu_temp_c {
-            parts.push(format!("{t} °C"));
+        parts.push(format!("PC {:.0}%", cpu.pc));
+        let line_x = left(&mut c, left_x, 239.0, &parts.join(" · "), tiny, MUTED);
+        if let Some(temp) = full.cpu_temp_c {
+            let temp_col = if temp >= 88 {
+                Rgb::hex(0xff453a)
+            } else if temp >= 75 {
+                Rgb::hex(0xffd60a)
+            } else {
+                BLUE.mix(WHITE, 0.3)
+            };
+            left(&mut c, line_x, 239.0, &format!(" · {temp} °C"), tiny, temp_col);
         }
-        parts.push(format!("whole PC {:.0}%", cpu.pc));
-        left(&mut c, left_x, 239.0, &parts.join(" · "), tiny, MUTED);
     }
 
     // RAM: the process's private bytes against the PC's total.
@@ -520,30 +543,13 @@ pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
     } else {
         format!("{:.1} GB", gigabytes(full.ram))
     };
-    right(&mut c, left_x + left_w, 260.0, &ram_text, TextStyle::new(Face::SemiBold, 12.0), WHITE);
+    right(&mut c, left_x + left_w, 260.0, &ram_text, val_row, WHITE);
     if full.ram_total > 0 {
         bar(&mut c, left_x, 270.0, left_w, 4.5, full.ram as f32 / full.ram_total as f32, BLUE, track);
     }
 
-    // Pipelines and Frame Warp, as two quiet text rows.
-    left(&mut c, left_x, 295.0, "PIPELINES", cap, MUTED);
-    let mut pipes = format!("{} ready", crate::count(full.pipelines.ready));
-    if full.pipelines.making > 0 || full.pipelines.queued > 0 {
-        pipes.push_str(&format!(" · {} building", full.pipelines.making + full.pipelines.queued));
-    }
-    right(&mut c, left_x + left_w, 295.0, &pipes, TextStyle::new(Face::SemiBold, 12.0), WHITE);
-    left(&mut c, left_x, 315.0, "FRAME WARP", cap, MUTED);
-    let (fw_text, fw_warn) = match &full.frame_warp {
-        Some(FrameWarp::Active { input_age_ms, gpu_ms, degrees }) => {
-            (format!("{degrees:.1}° · {gpu_ms:.1} ms · input {input_age_ms:.0} ms"), false)
-        }
-        Some(FrameWarp::Note { text, problem }) => (text.clone(), *problem),
-        None => ("off".to_owned(), false),
-    };
-    right(&mut c, left_x + left_w, 315.0, &fit(&fw_text, TextStyle::new(Face::SemiBold, 10.0), left_w - 82.0), TextStyle::new(Face::SemiBold, 10.0), if fw_warn { Rgb::hex(0xffc266) } else { WHITE });
-
     // VRAM: used against the card's budget, then the pools as a small key.
-    let vram_y = 174.0 + lower;
+    let vram_y = 295.0;
     left(&mut c, right_x, vram_y, "VRAM", cap, MUTED);
     if let Some(vram) = &full.vram {
         let text = if vram.budget > 0 {
@@ -551,15 +557,14 @@ pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
         } else {
             format!("{:.1} GB", gigabytes(vram.used))
         };
-        right(&mut c, right_x + right_w, vram_y, &text, TextStyle::new(Face::SemiBold, 12.0), WHITE);
+        right(&mut c, right_x + right_w, vram_y, &text, val_row, WHITE);
         let total = if vram.budget > 0 { vram.budget } else { vram.used.max(1) };
         let used_frac = (vram.used as f32 / total as f32).clamp(0.0, 1.0);
-        let by = 184.0 + lower;
+        let by = 305.0;
         bar(&mut c, right_x, by, right_w, 7.0, 1.0, track, track);
         let mut at = right_x;
         let pool_colours = [BLUE, VIOLET, Rgb::hex(0x30d158), Rgb::hex(0xffd60a), Rgb::hex(0xff9f0a), Rgb::hex(0x5e5ce6)];
         let filled = right_w * used_frac;
-        // The pools share the used part; the rest of the track stays the card's colour.
         let sum: u64 = vram.pools.iter().map(|p| p.bytes).sum();
         for (i, pool) in vram.pools.iter().take(6).enumerate() {
             let share = if sum > 0 { pool.bytes as f32 / sum as f32 * filled } else { 0.0 };
@@ -572,20 +577,45 @@ pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
         if sum == 0 && filled > 0.0 {
             c.rounded(Rect::new(right_x, by, filled, 7.0), 3.5, BLUE);
         }
-        // Pool legend: one quiet column, top six pools, names fitted.
-        let legend = TextStyle::new(Face::Regular, 14.5);
+        let legend = TextStyle::new(Face::Regular, 14.0);
         for (i, pool) in vram.pools.iter().take(6).enumerate() {
-            let row_y = 206.0 + lower + i as f32 * 16.5;
+            let row_y = 327.0 + i as f32 * 16.5;
             let colour = pool_colours[i % pool_colours.len()];
             c.circle(Point::new(right_x + 3.0, row_y), 2.2, colour);
             left(&mut c, right_x + 9.0, row_y, &fit(&pool.name, legend, right_w - 46.0), legend, MUTED);
             right(&mut c, right_x + right_w, row_y, &format!("{:.1}", gigabytes(pool.bytes)), legend, WHITE);
         }
         if let Some((used, budget)) = full.shared.filter(|(_, budget)| *budget > 0) {
-            let y = 310.0 + lower;
+            let y = 431.0;
             left(&mut c, right_x, y, "SHARED", cap, MUTED);
-            right(&mut c, right_x + right_w, y, &format!("{:.1} / {:.1} GB", gigabytes(used), gigabytes(budget)), TextStyle::new(Face::SemiBold, 11.0), MUTED);
+            right(&mut c, right_x + right_w, y, &format!("{:.1} / {:.1} GB", gigabytes(used), gigabytes(budget)), val_row, MUTED);
         }
+    }
+
+    // Frame Warp above Pipelines, at the bottom above the logo.
+    left(&mut c, left_x, 456.0, "FRAME WARP", cap, MUTED);
+    let (fw_text, fw_warn) = match &full.frame_warp {
+        Some(FrameWarp::Active { input_age_ms, gpu_ms, degrees }) => {
+            (format!("{degrees:.1}° · {gpu_ms:.1} ms · input {input_age_ms:.0} ms"), false)
+        }
+        Some(FrameWarp::Note { text, problem }) => (text.clone(), *problem),
+        None => ("off".to_owned(), false),
+    };
+    right(&mut c, left_x + left_w, 456.0, &fit(&fw_text, val_row, left_w - 92.0), val_row, if fw_warn { Rgb::hex(0xffc266) } else { WHITE });
+    left(&mut c, left_x, 476.0, "PIPELINES", cap, MUTED);
+    let mut pipes = format!("{} ready", crate::count(full.pipelines.ready));
+    if full.pipelines.making > 0 || full.pipelines.queued > 0 {
+        pipes.push_str(&format!(" · {} building", full.pipelines.making + full.pipelines.queued));
+    }
+    right(&mut c, left_x + left_w, 476.0, &pipes, val_row, WHITE);
+    if let Some(lim) = &view.limiter {
+        left(&mut c, left_x, 496.0, "LIMIT", cap, MUTED);
+        let txt = match &lim.figure {
+            Some(fig) => format!("{} · {fig}", lim.headline),
+            None => lim.headline.clone(),
+        };
+        let col = if lim.urgent { Rgb::hex(0xffd60a) } else { BLUE.mix(WHITE, 0.25) };
+        right(&mut c, left_x + left_w, 496.0, &fit(&txt, val_row, left_w - 64.0), val_row, col);
     }
 
     c.outline(Rect::new(0.0, 0.0, W, H), 30.0, 1.0, Rgb::hex(0x243246));

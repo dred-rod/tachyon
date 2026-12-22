@@ -61,7 +61,18 @@ const UI_LOC = {
 };
 const activeLang = () => {
   const l = S.options.launcher_language || 'auto';
-  return l === 'auto' ? 'ru' : (LANG_MAP[l] ? l : 'en');
+  if (l !== 'auto') return LANG_MAP[l] ? l : 'en';
+  const nav = (navigator.language || 'ru').toLowerCase();
+  if (nav.startsWith('ru')) return 'ru';
+  if (nav.startsWith('de')) return 'de';
+  if (nav.startsWith('es')) return 'es';
+  if (nav.startsWith('fr')) return 'fr';
+  if (nav.startsWith('pl')) return 'pl';
+  if (nav.startsWith('pt')) return 'pt-BR';
+  if (nav.startsWith('tr')) return 'tr';
+  if (nav === 'zh-tw' || nav === 'zh-hk' || nav.includes('hant')) return 'zh-TW';
+  if (nav.startsWith('zh')) return 'zh-CN';
+  return 'en';
 };
 const T = k => (UI_LOC[activeLang()] && UI_LOC[activeLang()][k]) || UI_LOC.en[k] || UI_LOC.ru[k] || k;
 const isEn = () => activeLang() !== 'ru';
@@ -84,18 +95,60 @@ const getSettingsSubtabs = () => [
 ];
 
 function getRecommendedPresetId() {
-  if (S.vram_gb > 0 && S.vram_gb < 7.0) return 'Low-End (6 GB)';
-  if (S.vram_gb >= 7.0 && S.vram_gb < 11.0) return 'Series S';
-  return 'High End PC';
+  if (S.vram_gb > 0 && S.vram_gb < 7.0) return 'max-fps';
+  if (S.vram_gb >= 7.0 && S.vram_gb < 11.0) return 'performance';
+  return 'balanced';
 }
 
 const PRESETS = [
-  { id: 'High End PC', tag: '12+ GB', desc: 'Series X · Максимум FPS · DLSS', descEn: 'Series X · Max FPS · DLSS' },
-  { id: 'PS5 Pro', tag: '4K · 60 FPS', desc: 'Series X + Ultra RT / Detail', descEn: 'Series X + Ultra RT / Detail' },
-  { id: 'XSX', tag: '1440P / 4K', desc: 'Профиль консоли Series X', descEn: 'Series X Console Profile' },
-  { id: 'Series S', tag: '8–10 GB', desc: 'Профиль консоли Series S · Экономия VRAM', descEn: 'Series S Console Profile · Save VRAM' },
-  { id: 'Low-End (6 GB)', tag: '≤ 6 GB', desc: 'Series S · Минимум памяти', descEn: 'Series S · Low Memory' },
+  { id: 'max-fps', label: 'Макс. FPS', labelEn: 'Max FPS',
+    match: { upscaler_mode: 'performance', texture_detail: '1 level down', view_distance: '0.75', crowd_density: '40%', traffic_density: '40%' } },
+  { id: 'performance', label: 'Производительность', labelEn: 'Performance',
+    match: { upscaler_mode: 'balanced', texture_detail: 'full', view_distance: '0.85', crowd_density: '50%', traffic_density: '50%' } },
+  { id: 'balanced', label: 'Баланс', labelEn: 'Balanced',
+    match: { upscaler_mode: 'quality', texture_detail: 'full', view_distance: '1.00', crowd_density: '75%', traffic_density: '75%' } },
+  { id: 'quality', label: 'Качество', labelEn: 'Quality',
+    match: { upscaler_mode: 'quality', texture_detail: 'full', view_distance: '1.00', crowd_density: '100%', traffic_density: '100%' } },
+  { id: 'custom', label: 'Свой вариант', labelEn: 'Custom', match: null },
 ];
+
+const CONSOLE_PROFILES = [
+  { id: 'series-s', label: 'Series S' },
+  { id: 'series-x', label: 'Series X' },
+  { id: 'ps5-pro', label: 'PS5 Pro' },
+];
+
+function detectActivePreset() {
+  if (S.options.launcher_preset === 'custom') return 'custom';
+  const isNvidia = (S.gpu_name || '').toLowerCase().includes('nvidia');
+  const expectedUpscaler = isNvidia ? 'dlss' : 'fsr';
+  const curUpscaler = S.options.upscaler || 'default';
+  if (curUpscaler !== expectedUpscaler) return 'custom';
+  const DEFS = { view_distance: '1.00', texture_detail: 'full', crowd_density: '100%', traffic_density: '100%' };
+  for (const p of PRESETS) {
+    if (!p.match) continue;
+    const ok = Object.entries(p.match).every(([k, v]) => (S.options[k] || DEFS[k] || '') === v);
+    if (ok) return p.id;
+  }
+  return 'custom';
+}
+
+function getActiveConsoleProfile() {
+  const cp = S.options.console_profile;
+  if (cp === 'series-s' || cp === 'series-x' || cp === 'ps5-pro') return cp;
+  if (S.options.launcher_preset === 'PS5 Pro') return 'ps5-pro';
+  return S.options._console === 's' ? 'series-s' : 'series-x';
+}
+
+function getPresetDisplayName(id) {
+  const p = PRESETS.find(x => x.id === id);
+  return p ? L(p.label, p.labelEn) : id;
+}
+
+function getConsoleDisplayName(id) {
+  const c = CONSOLE_PROFILES.find(x => x.id === id);
+  return c ? c.label : 'Series X';
+}
 
 const SCHEMA = {
   graphics: [
@@ -105,18 +158,16 @@ const SCHEMA = {
       { key: 'ray_reconstruction', label: 'Ray Reconstruction', type: 'switch', on: 'on', off: 'off' },
       { key: 'upscaler_sharpener', label: 'Метод резкости', type: 'select', def: 'rcas', opts: [['rcas','RCAS'],['cas','CAS'],['nis','NIS']] },
       { key: 'upscaler_sharpening', label: 'Сила резкости', type: 'range', min: 0, max: 1, step: 0.1, def: 0, unit: '', offAtZero: true },
-      { key: 'dlss_preset', label: 'Пресет DLSS', type: 'select', def: 'default', opts: [['default','Авто'],['j','Preset J'],['k','Preset K'],['l','Preset L'],['m','Preset M']] },
+      { key: 'dlss_preset', label: 'Пресет DLSS', type: 'select', def: 'default', opts: [['default','Авто'],['m','Preset M'],['l','Preset L'],['k','Preset K'],['j','Preset J'],['e','Preset E'],['d','Preset D'],['c','Preset C'],['b','Preset B'],['a','Preset A']] },
     ]},
     { section: 'Генерация кадров и задержка', items: [
       { key: 'frame_generation', label: 'Генерация кадров', type: 'select', def: 'off', opts: [['off','Выкл'],['2x','2×'],['3x','3×'],['4x','4×']] },
       { key: 'frame_generator', label: 'Генератор кадров', type: 'select', def: 'default', opts: [['default','Авто'],['dlss','DLSS'],['fsr','FSR'],['xess','XeSS']] },
-      { key: 'streamline', label: 'NVIDIA Streamline', type: 'switch', on: 'on', off: 'off' },
       { key: 'mfg_unlocker', label: 'MFG Unlocker (RTX 20/30/40)', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
       { key: 'xess_fg', label: 'XeSS Frame Generation', type: 'select', def: 'off', opts: [['off','Выкл'],['2','2×'],['3','3×'],['4','4×']] },
       { key: 'reflex', label: 'NVIDIA Reflex', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['boost','Boost'],['off','Выкл']] },
       { key: 'frame_warp', label: 'Reflex 2 Frame Warp', type: 'switch', on: 'on', off: 'off' },
       { key: 'frame_warp_reach', label: 'Угол Frame Warp', type: 'select', def: '2.0', opts: [['0.5','0.5°'],['1.0','1.0°'],['1.5','1.5°'],['2.0','2.0°'],['2.5','2.5°'],['3.0','3.0°'],['3.5','3.5°'],['4.0','4.0°']] },
-      { key: 'frame_warp_with_fg', label: 'Frame Warp с Frame Gen', type: 'switch', on: 'on', off: 'off' },
     ]},
     { section: 'Нейронный рендеринг (DLSS 5)', experimental: true, items: [
       { key: 'neural_rendering', label: 'Нейронный рендеринг (DLSS 5)', type: 'switch', on: 'on', off: 'off' },
@@ -142,8 +193,8 @@ const SCHEMA = {
       { key: 'texture_detail', label: 'Качество текстур', type: 'select', def: 'full', opts: [['full','Полная'],['1 level down','-1 уровень'],['2 levels down','-2 уровня']] },
       { key: 'aniso_16', label: 'Анизотропная фильтрация 16×', type: 'switch', on: 'on', off: 'off' },
       { key: 'view_distance', label: 'Дальность прорисовки', type: 'select', def: '1.00', opts: [['0.75','0.75×'],['0.85','0.85×'],['1.00','1.00×'],['1.15','1.15×'],['1.25','1.25×']] },
-      { key: 'crowd_density', label: 'Плотность пешеходов', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
-      { key: 'traffic_density', label: 'Плотность транспорта', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
+      { key: 'crowd_density', label: 'Плотность пешеходов', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
+      { key: 'traffic_density', label: 'Плотность транспорта', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
       { key: 'population_hotkey', label: 'Без авто и пешеходов (F4)', type: 'switch', on: 'on', off: 'off' },
     ]},
     { section: 'Эффекты', items: [
@@ -197,12 +248,16 @@ const SCHEMA = {
     ]},
   ],
   game: [
-    { section: 'Общее и фиксы', items: [
-      { key: 'movies', label: 'Пропуск заставок', type: 'select', def: 'once', opts: [['once','Пропускать заставку'],['intro','Только 4K-интро'],['all','Пропускать все'],['off','Не пропускать']] },
+    { section: 'Общие', items: [
+      { key: 'language', label: 'Язык игры', type: 'select', def: 'auto', opts: [['auto','Как в Windows'],['ru','Русский'],['en','English'],['de','Deutsch'],['es','Español'],['fr','Français'],['pl','Polski'],['pt-BR','Português (BR)'],['tr','Türkçe'],['zh-CN','简体中文'],['zh-TW','繁體中文']] },
+      { key: 'movies', label: 'Пропускать вступительные ролики', type: 'select', def: 'once', opts: [['once','Пропускать заставку'],['intro','Только 4K-интро'],['all','Пропускать все'],['off','Не пропускать']] },
     ]},
-    { section: 'Дополнительный контент (DLC)', items: [
-      { key: 'ultimate_edition', label: 'Ultimate Edition', type: 'switch', on: 'on', off: 'off' },
-      { key: 'vice_city_pack', label: 'Vice City Pack', type: 'switch', on: 'on', off: 'off' },
+    { section: 'Камера', items: [
+      { key: 'first_person', label: 'Вид от первого лица', type: 'switch', on: 'on', off: 'off' },
+    ]},
+    { section: 'Приобретённый контент', items: [
+      { key: 'ultimate_edition', label: 'Издание Ultimate', type: 'switch', on: 'on', off: 'off' },
+      { key: 'vice_city_pack', label: 'Набор Vice City', type: 'switch', on: 'on', off: 'off' },
     ]},
   ],
   interface: [
@@ -210,6 +265,7 @@ const SCHEMA = {
       { key: 'launcher_language', label: 'Язык', type: 'select', def: 'auto', opts: [['auto','Авто'],['ru','Русский'],['en','English'],['de','Deutsch'],['es','Español'],['fr','Français'],['pl','Polski'],['pt-BR','Português (BR)'],['tr','Türkçe'],['zh-CN','简体中文'],['zh-TW','繁體中文']] },
       { key: 'auto_minimize', label: 'Сворачивать лаунчер при запуске', type: 'switch', on: 'on', off: 'off' },
       { key: 'perf_overlay', label: 'Статистика при старте (F9)', type: 'select', def: 'small', opts: [['off','Выкл'],['small','Малая'],['medium','Средняя'],['full','Большая']] },
+      { key: 'hide_pipeline_banner', label: 'Скрывать индикатор шейдеров', type: 'switch', on: 'on', off: 'off' },
       { key: 'panel_scale', label: 'Размер статистики (F9)', type: 'range', min: 50, max: 200, step: 10, def: 100, unit: '%' },
       { key: 'menu_scale', label: 'Размер меню (F10)', type: 'range', min: 50, max: 200, step: 10, def: 100, unit: '%' },
       { key: 'menu_opacity', label: 'Прозрачность меню (F10)', type: 'range', min: 10, max: 100, step: 10, def: 100, unit: '%' },
@@ -228,10 +284,20 @@ const SCHEMA = {
     ]},
   ],
   advanced: [
+    { section: 'Рендеринг', items: [
+      { key: 'dlss_int8', label: 'Ускорение DLSS INT8 (RTX 20/30)', type: 'select', def: 'off', opts: [['off','Выкл'],['auto','Авто · Точность INT8'],['auto-perf','Авто · Производительность'],['m-int8','Preset M · INT8'],['m-perf','Preset M · Perf'],['l-int8','Preset L · INT8'],['l-perf','Preset L · Perf']] },
+      { key: 'scaling_mode', label: 'Масштаб разрешения', type: 'select', def: '1/1', opts: [['1/1','Авто (1/1)'],['29/30','29/30'],['14/15','14/15'],['11/12','11/12'],['9/10','9/10'],['7/8','7/8'],['5/6','5/6'],['4/5','4/5'],['3/4','3/4'],['2/3','2/3'],['1/2','1/2']] },
+      { key: 'taa', label: 'Временное сглаживание', type: 'select', def: 'default', opts: [['default','Авто'],['0','Выкл'],['1','TAA 1'],['2','TAA 2']] },
+      { key: 'motion_blur', label: 'Размытие в движении', type: 'switch', on: 'on', off: 'off' },
+      { key: 'motion_blur_scale', label: 'Масштаб размытия в движении', type: 'select', def: 'default', opts: [['default','Авто'],['0.25','0.25×'],['0.5','0.5×'],['0.75','0.75×'],['1','1×'],['1.5','1.5×'],['2','2×']] },
+      { key: 'motion_blur_limit', label: 'Предел размытия в движении', type: 'select', def: 'default', opts: [['default','Авто'],['4','4'],['8','8'],['12','12'],['16','16'],['24','24'],['32','32']] },
+      { key: 'sync_interval', label: 'Интервал синхронизации', type: 'select', def: 'default', opts: [['default','Авто'],['1','1'],['2','2'],['3','3'],['4','4']] },
+    ]},
     { section: 'Производительность и пайплайн', items: [
+      { key: 'async_compute_enabled', label: 'Асинхронная очередь вычислений', type: 'switch', on: 'on', off: 'off' },
       { key: 'precompile', label: 'Авто-прекомпиляция шейдеров', type: 'switch', on: 'on', off: 'off' },
-      { key: 'pipeline_wait', label: 'Ожидание пайплайнов', type: 'select', def: 'full', opts: [['full','Full'],['drawn','Drawn'],['off','Off']] },
-      { key: 'cpu_cores', label: 'Режим ядер CPU', type: 'select', def: 'fast', opts: [['fast','Fast'],['free','Free'],['title','Из игры']] },
+      { key: 'pipeline_wait', label: 'Ожидание пайплайнов', type: 'select', def: 'full', opts: [['full','Полная'],['drawn','Отрисованные'],['off','Выкл']] },
+      { key: 'cpu_cores', label: 'Режим ядер CPU', type: 'select', def: 'fast', opts: [['fast','Быстрый'],['free','Свободный'],['title','Из игры']] },
       { key: 'compile_threads', label: 'Потоки компиляции', type: 'select', def: 'default', opts: [['default','Авто'],['4','4'],['8','8'],['16','16']] },
       { key: 'cull_first', label: 'Cull First', type: 'switch', on: 'on', off: 'off' },
       { key: 'opt_fast_heap_tables', label: 'Fast Heap Tables', type: 'switch', on: 'on', off: 'off' },
@@ -239,7 +305,14 @@ const SCHEMA = {
       { key: 'opt_view_mirror', label: 'View Mirror', type: 'switch', on: 'on', off: 'off' },
       { key: 'opt_list_reuse', label: 'List Reuse', type: 'switch', on: 'on', off: 'off' },
       { key: 'opt_release_held', label: 'Release Held', type: 'switch', on: 'on', off: 'off' },
-      { key: 'gpu_debug', label: 'GPU Debug / DRED', type: 'switch', on: 'on', off: 'off' },
+      { key: 'gpu_debug', label: 'Подробности сбоев видеокарты', type: 'switch', on: 'on', off: 'off' },
+    ]},
+    { section: 'Память и кэш', items: [
+      { key: 'texture_bias', label: 'Смещение MIP-уровня текстур', type: 'select', def: 'auto', opts: [['auto','Авто'],['off','По умолчанию (выкл.)'],['-1.0','-1.0'],['-0.5','-0.5'],['0.0','0.0'],['0.5','0.5'],['1.0','1.0']] },
+      { key: 'ds_cache_limit', label: 'Лимит кэша DirectStorage', type: 'select', def: 'auto', opts: [['auto','Авто'],['4','4 GB'],['8','8 GB'],['16','16 GB'],['32','32 GB']] },
+    ]},
+    { section: 'Переопределения', items: [
+      { key: 'shader_replace', label: 'Замена шейдеров (shader-replace)', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
     ]},
   ],
 };
@@ -630,6 +703,7 @@ function setOpt(key, value) {
   if (key === 'launcher_language') {
     renderTabs();
     renderSysCard();
+    renderFooterBar();
   }
   renderContent();
 }
@@ -700,9 +774,9 @@ function renderSysCard() {
   document.getElementById('lbl-game').textContent = T('game');
   document.getElementById('sys-gpu').textContent = S.gpu_name.replace('NVIDIA GeForce ', '');
   document.getElementById('sys-mem').textContent = `${S.vram_gb.toFixed(0)} / ${S.ram_gb.toFixed(0)} GB`;
-  const con = S.options._console === 's' ? 'Series S' : S.options._console === 'x' ? 'Series X' : '';
-  const presetName = S.options.launcher_preset || 'High End PC';
-  document.getElementById('sys-preset').textContent = con ? `${presetName} (${con})` : presetName;
+  const con = getConsoleDisplayName(getActiveConsoleProfile());
+  const presetName = getPresetDisplayName(detectActivePreset());
+  document.getElementById('sys-preset').textContent = `${presetName} (${con})`;
   document.getElementById('sys-game').textContent = S.game_exe_ok ? T('gameReady') : T('gameNotSet');
   if (S.launch_state === 'idle') {
     document.getElementById('status-text').textContent = T('ready');
@@ -780,23 +854,35 @@ function renderContent() {
     const prevRoot = root;
     const target = container;
     if (!q && S.settingsTab === 'graphics') {
-      const activePreset = S.options.launcher_preset || 'High End PC';
-      const pSec = document.createElement('div');
-      pSec.className = 'section';
-      pSec.textContent = T('qualityPreset');
-      target.appendChild(pSec);
-      const grid = document.createElement('div');
-      grid.className = 'presets-grid';
-      const recPreset = getRecommendedPresetId();
+      const activePreset = detectActivePreset();
+      const bar = document.createElement('div');
+      bar.className = 'preset-bar';
       PRESETS.forEach(p => {
-        const card = document.createElement('button');
-        card.className = 'preset-card' + (activePreset === p.id ? ' active' : '');
-        const tag = p.id === recPreset ? 'RECOMMENDED' : p.tag;
-        card.innerHTML = `<span class="preset-tag">${tag}</span><span class="preset-name">${p.id}</span><span class="preset-desc">${L(p.desc, p.descEn || p.desc)}</span>`;
-        card.onclick = () => sendIpc({ cmd: 'apply_preset', profile: p.id });
-        grid.appendChild(card);
+        const pill = document.createElement('button');
+        pill.className = 'preset-pill' + (activePreset === p.id ? ' active' : '');
+        pill.textContent = L(p.label, p.labelEn);
+        pill.onclick = () => sendIpc({ cmd: 'apply_preset', profile: p.id });
+        bar.appendChild(pill);
       });
-      target.appendChild(grid);
+      target.appendChild(bar);
+
+      const conRow = document.createElement('div');
+      conRow.className = 'row';
+      const conLbl = document.createElement('div');
+      conLbl.className = 'label';
+      conLbl.textContent = L('Профиль консоли', 'Console profile');
+      const conCtrl = document.createElement('div');
+      conCtrl.className = 'seg-ctrl';
+      const activeCon = getActiveConsoleProfile();
+      CONSOLE_PROFILES.forEach(c => {
+        const b = document.createElement('button');
+        b.className = 'seg-btn' + (activeCon === c.id ? ' active' : '');
+        b.textContent = c.label;
+        b.onclick = () => sendIpc({ cmd: 'apply_console_profile', console: c.id });
+        conCtrl.appendChild(b);
+      });
+      conRow.append(conLbl, conCtrl);
+      target.appendChild(conRow);
     }
     if (!q && S.settingsTab === 'folders') {
       target.appendChild(pathRow(L('Игра', 'Game'), S.game_dir, [
@@ -1244,15 +1330,17 @@ function renderContent() {
       ));
 
       const recPreset = getRecommendedPresetId();
-      const curPreset = S.options.launcher_preset || 'High End PC';
-      const heavyOnLowVram = S.vram_gb > 0 && S.vram_gb < 11.0 && !['Series S', 'Low-End (6 GB)'].includes(curPreset);
+      const curPresetId = detectActivePreset();
+      const curPresetName = getPresetDisplayName(curPresetId);
+      const curCon = getActiveConsoleProfile();
+      const heavyOnLowVram = S.vram_gb > 0 && S.vram_gb < 11.0 && curCon === 'ps5-pro';
       const texTooHigh = S.vram_gb > 0 && S.vram_gb < 7.0 && (S.options.texture_detail || 'full') === 'full';
       const presetOk = !heavyOnLowVram && !texTooHigh;
       main.appendChild(statusRow(
         L('Профиль под видеокарту', 'VRAM preset check'),
         presetOk
-          ? `${curPreset} · ${L('подходит для', 'good for')} ${S.vram_gb.toFixed(0)} ${L('ГБ VRAM', 'GB VRAM')}`
-          : `${L('Для', 'For')} ${S.vram_gb.toFixed(0)} ${L('ГБ VRAM рекомендуется', 'GB VRAM we recommend')} ${recPreset}`,
+          ? `${curPresetName} (${getConsoleDisplayName(curCon)}) · ${L('подходит для', 'good for')} ${S.vram_gb.toFixed(0)} ${L('ГБ VRAM', 'GB VRAM')}`
+          : `${L('Для', 'For')} ${S.vram_gb.toFixed(0)} ${L('ГБ VRAM рекомендуется', 'GB VRAM we recommend')} ${getPresetDisplayName(recPreset)}`,
         presetOk,
         presetOk ? L('Применить', 'Apply') : L('Применить рекомендуемый', 'Apply recommended'),
         () => sendIpc({ cmd: 'apply_preset', profile: recPreset })
@@ -1519,6 +1607,7 @@ function formatStatusText() {
     const tStr = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
     return `${S.launch_msg} · ${tStr}`;
   }
+  if (S.launch_state === 'idle') return T('readyPlay');
   return S.launch_msg;
 }
 
@@ -1646,15 +1735,20 @@ const launchMenu = document.getElementById('launch-menu');
 function renderFooterBar() {
   const btn = document.getElementById('foot-play');
   const more = document.getElementById('foot-more');
+  const winMin = document.getElementById('win-min');
+  const winClose = document.getElementById('win-close');
+  if (winMin) winMin.title = L('Свернуть', 'Minimize');
+  if (winClose) winClose.title = L('Закрыть', 'Close');
   const running = S.launch_state === 'checking' || S.launch_state === 'running';
   if (btn) {
     btn.innerHTML = running ? `${ICON_STOP}<span>${L('Остановить', 'Stop')}</span>` : `${ICON_PLAY}<span>${T('playBtn')}</span>`;
     btn.style.background = running ? 'linear-gradient(135deg, rgba(16,44,68,.95), rgba(11,30,48,.95))' : '';
     btn.style.color = running ? '#f5f5f7' : '';
     btn.style.boxShadow = running ? 'inset 0 0 0 1px rgba(100,210,255,.5), 0 6px 20px rgba(10,132,255,.18)' : '';
-    btn.onclick = () => running ? sendIpc({ cmd: 'stop' }) : sendIpc({ cmd: 'play', profile: S.options.launcher_preset || 'High End PC' });
+    btn.onclick = () => running ? sendIpc({ cmd: 'stop' }) : sendIpc({ cmd: 'play', profile: detectActivePreset() });
   }
   if (more) {
+    more.title = T('subAdvanced');
     more.disabled = running;
     more.style.background = running ? 'rgba(13,34,53,.9)' : '';
     more.style.color = running ? '#7f9cb3' : '';
@@ -1806,10 +1900,39 @@ window.__onPrepStats = stats => {
 
 document.getElementById('win-min').onclick = () => sendIpc({ cmd: 'minimize' });
 document.getElementById('win-close').onclick = () => sendIpc({ cmd: 'close' });
+function getResizeEdge(e) {
+  const EDGE = 8;
+  const w = window.innerWidth, h = window.innerHeight;
+  const x = e.clientX, y = e.clientY;
+  const l = x <= EDGE, r = x >= w - EDGE, t = y <= EDGE, b = y >= h - EDGE;
+  if (t && l) return ['nw', 'nwse-resize'];
+  if (t && r) return ['ne', 'nesw-resize'];
+  if (b && l) return ['sw', 'nesw-resize'];
+  if (b && r) return ['se', 'nwse-resize'];
+  if (t) return ['n', 'ns-resize'];
+  if (b) return ['s', 'ns-resize'];
+  if (l) return ['w', 'ew-resize'];
+  if (r) return ['e', 'ew-resize'];
+  return null;
+}
+
+document.addEventListener('mousemove', e => {
+  const edge = getResizeEdge(e);
+  document.documentElement.style.cursor = edge ? edge[1] : '';
+});
+
 document.addEventListener('mousedown', e => {
+  if (e.button === 0) {
+    const edge = getResizeEdge(e);
+    if (edge) {
+      e.preventDefault();
+      sendIpc({ cmd: 'resize', dir: edge[0] });
+      return;
+    }
+  }
   if (
     e.button === 0 &&
-    !e.target.closest('button, input, select, textarea, a, .switch, .stepper, .sliderbox, .preset-card, .tab, .subtab, .dropdown, .launch-menu, .console-output, .path-val, .mod-path')
+    !e.target.closest('button, input, select, textarea, a, .switch, .stepper, .sliderbox, .preset-card, .preset-pill, .seg-btn, .tab, .subtab, .dropdown, .launch-menu, .console-output, .path-val, .mod-path')
   ) {
     e.preventDefault();
     sendIpc({ cmd: 'drag' });

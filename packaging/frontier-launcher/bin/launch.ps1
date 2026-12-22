@@ -179,7 +179,7 @@ function Resolve-CpuBinary(
     [bool]$IsZen5,
     [bool]$IsAlderLake
 ) {
-    $v3 = Join-Path $BinDir 'larp.exe'
+    $v3 = if (Test-Path -LiteralPath (Join-Path $BinDir 'tachyon.exe')) { Join-Path $BinDir 'tachyon.exe' } else { Join-Path $BinDir 'larp.exe' }
     $z5 = Join-Path $BinDir 'larp-znver5.exe'
     $adl = Join-Path $BinDir 'larp-alderlake.exe'
     if ($CpuVariant -eq 'x86-64-v3') {
@@ -407,7 +407,7 @@ $spec = [ordered]@{
     opt_window_clip = @('on', '^(on|off)$', 'on or off')
     kept_textures   = @('default', '^(default|[1-9][0-9]{2,5})$', 'default or a number of MB (as 4096)')
     ui_half         = @('default', '^(default|on|off)$', 'default, on or off')
-    dlss_preset     = @('default', '^(default|j|k|l|m)$', 'default, j, k, l or m')
+    dlss_preset     = @('default', '^(default|a|b|c|d|e|j|k|l|m)$', 'default or preset letter (A-E, J-M)')
     dlss_nr         = @('off', '^(off|on)$', 'off or on')
     dlss_nr_build   = @('standard', '^(standard|fp16)$', 'standard or fp16')
     dlss_nr_intensity = @('0.09', '^(0(\.[0-9]+)?|1(\.0+)?)$', 'a number from 0 to 1')
@@ -836,6 +836,10 @@ if (-not $tool -and -not $Profile) {
     $replaceDefaultKeys = if ($isFreshInstall) { @('frame_rate') }
     Seed-GameSettings $gameIniPath ([ordered]@{ frame_rate = 'unlimited'; desired_fps = '30'; upscaler_mode = 'balanced' }) -ReplaceDefaultKeys $replaceDefaultKeys
 }
+if (-not $PSBoundParameters.ContainsKey('SeriesS') -and -not $Profile) {
+    if ($opt['_console'] -eq 's') { $SeriesS = $true }
+    elseif ($opt['_console'] -eq 'x') { $SeriesS = $false }
+}
 
 # Intel XeSS frame generation: Intel's own SDK release, fetched once into bin\xess when xess_fg asks for it
 # (pinned and checked against its SHA-256) where the package has no bin\xess (release packages ship it). Only
@@ -1007,14 +1011,14 @@ Get-ChildItem env:LARP_* | Where-Object {
     )
 } | ForEach-Object { Remove-Item "env:$($_.Name)" }
 foreach ($k in $keptForDiag.Keys) { Set-Item -LiteralPath "env:$k" -Value $keptForDiag[$k]; Write-Host "diagnostics: $k = $($keptForDiag[$k]) (from the shell)" }
-# Keep a preset cache directory, otherwise select the shared v0.6.0 cache or this install's fallback.
-$env:LARP_CACHE_DIR = Join-Path $here 'cache-v06'
+# Keep a preset cache directory, otherwise use this install's cache folder.
+$env:LARP_CACHE_DIR = Join-Path $here 'cache'
 if ($presetCacheDir) { $env:LARP_CACHE_DIR = $presetCacheDir }
 if (Test-Path -LiteralPath (Join-Path $bin 'tracks.ps1')) {
     try {
         . (Join-Path $bin 'tracks.ps1')
         $cacheDir, $cacheWhy = Get-SharedCache $here $presetCacheDir
-        if (-not $presetCacheDir) { $cacheDir, $cacheWhy = Select-RunCache (Join-Path $here 'cache-v06') $cacheDir $cacheWhy }
+        if (-not $presetCacheDir) { $cacheDir, $cacheWhy = Select-RunCache (Join-Path $here 'cache') $cacheDir $cacheWhy }
         $env:LARP_CACHE_DIR = $cacheDir
         Write-Host "shader cache: $cacheWhy"
         # Pipeline lists asked for once (cache\pipelines\seed-from.txt: another install's cache\pipelines folder):
@@ -1158,7 +1162,21 @@ if ($opt['vignette'] -eq 'off') {
 }
 $env:LARP_WEATHER_FIX = $(if ($opt['weather_fix'] -eq 'off') { '0' } else { '1' })
 $env:LARP_HAIR_TILE_SHADOWS = $(if ($opt['hair_tile_shadows'] -eq 'off') { '0' } else { '1' })
-if (-not $env:LARP_TEXTURE_BIAS) { $env:LARP_TEXTURE_BIAS = 'auto' }
+if (-not $env:LARP_TEXTURE_BIAS) {
+    $env:LARP_TEXTURE_BIAS = if ($opt['texture_bias'] -and $opt['texture_bias'] -ne 'auto') { $opt['texture_bias'] } else { 'auto' }
+}
+if ($opt['language'] -and $opt['language'] -ne 'auto' -and -not $env:LARP_LANGUAGE) {
+    $env:LARP_LANGUAGE = $opt['language']
+}
+if ($opt['hide_pipeline_banner'] -eq 'on' -and -not $env:LARP_HIDE_SHADER_PROGRESS) {
+    $env:LARP_HIDE_SHADER_PROGRESS = '1'
+}
+if ($opt['first_person'] -and $opt['first_person'] -ne 'default' -and -not $env:LARP_FIRST_PERSON) {
+    $env:LARP_FIRST_PERSON = $(if ($opt['first_person'] -eq 'on') { '1' } else { '0' })
+}
+if ($opt['dlss_int8'] -and $opt['dlss_int8'] -ne 'off' -and -not $env:LARP_DLSS_INT8) {
+    $env:LARP_DLSS_INT8 = $opt['dlss_int8']
+}
 
 
 # Streaming pool 12G: fails closed ('0') when VRAM is undetected (0 MB) or <11000 MB (<=8-10 GB cards)
@@ -1310,7 +1328,6 @@ $warp = if ($fromIni.Contains('frame_warp')) {
     $opt['reflex2']
 }
 if ($warp -ne 'off') {
-    $env:LARP_FRAME_WARP = 'on'
     $env:LARP_FRAME_WARP_BACKEND = $warp
 }
 if ($opt['cull_first'] -eq 'off') { $env:LARP_CULL_FIRST = '0' }
@@ -1344,7 +1361,8 @@ if ($cacheFreeGb -lt 0 -and -not $onLinux) {
         }
     } catch { $cacheFreeGb = -1 }
 }
-$dsCacheGb = Resolve-DstorageCacheGb $cacheFreeGb ([string]$env:LARP_DSTORAGE_CACHE_GB)
+$dsReq = if ($env:LARP_DSTORAGE_CACHE_GB) { [string]$env:LARP_DSTORAGE_CACHE_GB } elseif ($opt['ds_cache_limit'] -and $opt['ds_cache_limit'] -ne 'auto') { [string]$opt['ds_cache_limit'] } else { '' }
+$dsCacheGb = Resolve-DstorageCacheGb $cacheFreeGb $dsReq
 if ($dsCacheGb) { $env:LARP_DSTORAGE_CACHE_GB = $dsCacheGb }
 
 # Select defaults after tool and env.ini overrides so the guard sees the same MFG request as larp.exe.

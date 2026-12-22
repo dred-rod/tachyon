@@ -633,6 +633,190 @@ pub(crate) fn nvml_gpu_temp_c() -> Option<u32> {
     None
 }
 
+#[cfg(windows)]
+pub(crate) fn cpu_temp_c() -> Option<u32> {
+    use core::ffi::c_void;
+
+    const FILE_MAP_READ: u32 = 0x0004;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn OpenFileMappingA(desired_access: u32, inherit_handle: i32, name: *const u8) -> *mut c_void;
+        fn MapViewOfFile(mapping: *mut c_void, desired_access: u32, off_hi: u32, off_lo: u32, bytes: usize) -> *const c_void;
+        fn UnmapViewOfFile(addr: *const c_void) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+
+    // 1. Try CoreTemp shared memory (`CoreTempMappingObject`) if CoreTemp is running.
+    unsafe {
+        let h = OpenFileMappingA(FILE_MAP_READ, 0, c"CoreTempMappingObject".as_ptr().cast());
+        if !h.is_null() {
+            let view = MapViewOfFile(h, FILE_MAP_READ, 0, 0, 0);
+            if !view.is_null() {
+                let base = view as *const u8;
+                let core_cnt = (*(base.add(1536) as *const u32)).min(64) as usize;
+                let temps = base.add(1544) as *const f32;
+                let mut max_t = 0.0f32;
+                for i in 0..core_cnt {
+                    let t = *temps.add(i);
+                    if t.is_finite() && t > max_t && t < 130.0 {
+                        max_t = t;
+                    }
+                }
+                UnmapViewOfFile(view);
+                CloseHandle(h);
+                if max_t > 10.0 {
+                    return Some(max_t.round() as u32);
+                }
+            } else {
+                CloseHandle(h);
+            }
+        }
+    }
+
+    // 2. Try HWiNFO shared memory (`Global\HWiNFO_SENS_SM2` / `Local\HWiNFO_SENS_SM2`) if running.
+    unsafe {
+        for name in [c"Global\\HWiNFO_SENS_SM2", c"Local\\HWiNFO_SENS_SM2"] {
+            let h = OpenFileMappingA(FILE_MAP_READ, 0, name.as_ptr().cast());
+            if !h.is_null() {
+                let view = MapViewOfFile(h, FILE_MAP_READ, 0, 0, 0);
+                if !view.is_null() {
+                    let base = view as *const u8;
+                    let sig = *(base as *const u32);
+                    if sig == 0x5369_5748 || sig == 0x4857_6953 {
+                        let reading_off = *(base.add(24) as *const u32) as usize;
+                        let reading_sz = *(base.add(28) as *const u32) as usize;
+                        let reading_cnt = (*(base.add(32) as *const u32)).min(2048) as usize;
+                        if reading_sz >= 280 && reading_off >= 40 {
+                            let mut best: Option<f64> = None;
+                            for i in 0..reading_cnt {
+                                let ptr = base.add(reading_off + i * reading_sz);
+                                let rtype = *(ptr as *const u32);
+                                if rtype != 1 {
+                                    continue; // 1 = SENSOR_TYPE_TEMP
+                                }
+                                let lbl_bytes = std::slice::from_raw_parts(ptr.add(12), 128);
+                                let len = lbl_bytes.iter().position(|&b| b == 0).unwrap_or(128);
+                                let lbl = String::from_utf8_lossy(&lbl_bytes[..len]).to_ascii_lowercase();
+                                if lbl.contains("tctl") || lbl.contains("cpu package") || lbl.contains("tdie") || lbl.contains("cpu (") || lbl == "cpu" {
+                                    let val = std::ptr::read_unaligned(ptr.add(284) as *const f64);
+                                    if val.is_finite() && val > 10.0 && val < 130.0 {
+                                        best = Some(val);
+                                        break;
+                                    }
+                                }
+                            }
+                            UnmapViewOfFile(view);
+                            CloseHandle(h);
+                            if let Some(v) = best {
+                                return Some(v.round() as u32);
+                            }
+                            return None;
+                        }
+                    }
+                    UnmapViewOfFile(view);
+                }
+                CloseHandle(h);
+            }
+        }
+    }
+
+    // 3. Try GPU-Z shared memory (`GPUZShMem`) if GPU-Z is running.
+    unsafe {
+        let h = OpenFileMappingA(FILE_MAP_READ, 0, c"GPUZShMem".as_ptr().cast());
+        if !h.is_null() {
+            let view = MapViewOfFile(h, FILE_MAP_READ, 0, 0, 0);
+            if !view.is_null() {
+                // GPUZ_SH_MEM (packed): 12 bytes header + 128 * 1024 bytes data + 128 * 540 bytes sensors
+                // Each GPUZ_SENSOR_RECORD: name[256] (512 bytes), unit[8] (16 bytes), digits (4 bytes), value (8 bytes) = 540 bytes
+                const SENSORS_OFF: usize = 12 + 128 * 1024;
+                const REC_SZ: usize = 540;
+                let base = view as *const u8;
+                let mut best: Option<f64> = None;
+                for i in 0..128usize {
+                    let rec = base.add(SENSORS_OFF + i * REC_SZ);
+                    let first = std::ptr::read_unaligned(rec as *const u16);
+                    if first == 0 {
+                        break;
+                    }
+                    let mut wname = [0u16; 256];
+                    std::ptr::copy_nonoverlapping(rec as *const u16, wname.as_mut_ptr(), 256);
+                    let nlen = wname.iter().position(|&c| c == 0).unwrap_or(256);
+                    let name = String::from_utf16_lossy(&wname[..nlen]).to_ascii_lowercase();
+                    if name.contains("cpu") && name.contains("temp") {
+                        let val = std::ptr::read_unaligned(rec.add(532) as *const f64);
+                        if val.is_finite() && val > 10.0 && val < 130.0 {
+                            best = Some(val);
+                            break;
+                        }
+                    }
+                }
+                UnmapViewOfFile(view);
+                CloseHandle(h);
+                if let Some(v) = best {
+                    return Some(v.round() as u32);
+                }
+            } else {
+                CloseHandle(h);
+            }
+        }
+    }
+
+    // 3. Fallback: Windows PDH ACPI Thermal Zone (works on laptops/boards that expose it).
+    #[repr(C)]
+    #[derive(Default)]
+    struct PdhFmtCounterValue {
+        c_status: u32,
+        double_value: f64,
+    }
+    #[link(name = "pdh")]
+    unsafe extern "system" {
+        fn PdhOpenQueryW(data_source: *const u16, user_data: usize, query: *mut *mut c_void) -> i32;
+        fn PdhAddEnglishCounterW(query: *mut c_void, path: *const u16, user_data: usize, counter: *mut *mut c_void) -> i32;
+        fn PdhCollectQueryData(query: *mut c_void) -> i32;
+        fn PdhGetFormattedCounterValue(counter: *mut c_void, format: u32, ctype: *mut u32, value: *mut PdhFmtCounterValue) -> i32;
+        fn PdhCloseQuery(query: *mut c_void) -> i32;
+    }
+    const PDH_FMT_DOUBLE: u32 = 0x0000_0200;
+    static PDH_UNAVAILABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !PDH_UNAVAILABLE.load(std::sync::atomic::Ordering::Relaxed) {
+        unsafe {
+            let mut query: *mut c_void = std::ptr::null_mut();
+            if PdhOpenQueryW(std::ptr::null(), 0, &mut query) == 0 && !query.is_null() {
+                let path: Vec<u16> = "\\Thermal Zone Information(*)\\Temperature\0".encode_utf16().collect();
+                let mut counter: *mut c_void = std::ptr::null_mut();
+                if PdhAddEnglishCounterW(query, path.as_ptr(), 0, &mut counter) == 0
+                    && PdhCollectQueryData(query) == 0
+                {
+                    let mut val = PdhFmtCounterValue::default();
+                    if PdhGetFormattedCounterValue(counter, PDH_FMT_DOUBLE, std::ptr::null_mut(), &mut val) == 0
+                        && val.c_status == 0
+                        && val.double_value.is_finite()
+                    {
+                        let celsius = if val.double_value > 200.0 {
+                            val.double_value - 273.15
+                        } else {
+                            val.double_value
+                        };
+                        let _ = PdhCloseQuery(query);
+                        if celsius > 10.0 && celsius < 130.0 {
+                            return Some(celsius.round() as u32);
+                        }
+                        return None;
+                    }
+                }
+                let _ = PdhCloseQuery(query);
+            }
+            PDH_UNAVAILABLE.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+pub(crate) fn cpu_temp_c() -> Option<u32> {
+    None
+}
+
 mod sampler {
     use std::collections::VecDeque;
     use std::sync::{Mutex, MutexGuard};
@@ -980,8 +1164,63 @@ mod sampler {
             };
             let (ow, oh) = super::super::painted::output();
             let (rw, rh) = crate::dlss::render_size(ow as i32, oh as i32);
-            let render = (rw > 0 && rh > 0 && (rw as u32 != ow || rh as u32 != oh))
-                .then_some(([rw as u32, rh as u32], [ow, oh]));
+            let render = if rw > 0 && rh > 0 {
+                Some(([rw as u32, rh as u32], [ow, oh]))
+            } else if ow > 0 && oh > 0 {
+                Some(([ow, oh], [ow, oh]))
+            } else {
+                None
+            };
+            let ru = larp_core::i18n::language().starts_with("ru");
+            let pending_pipes = pipelines.making + pipelines.queued;
+            let vram_pct = vram.as_ref().and_then(|v| {
+                (v.budget > 0).then(|| v.used as f32 / v.budget as f32)
+            });
+            let limiter = if pending_pipes >= 8 {
+                Some(larp_overlay::Limiter {
+                    headline: if ru { "Шейдеры" } else { "Shaders" }.to_owned(),
+                    figure: Some(format!("{pending_pipes}")),
+                    tip: None,
+                    urgent: true,
+                })
+            } else if vram_pct.is_some_and(|p| p >= 0.94) {
+                let v = vram.as_ref().expect("checked");
+                Some(larp_overlay::Limiter {
+                    headline: "VRAM".to_owned(),
+                    figure: Some(format!("{:.1}/{:.1} GB", v.used as f32 / 1073741824.0, v.budget as f32 / 1073741824.0)),
+                    tip: None,
+                    urgent: true,
+                })
+            } else if gpu_percent.is_some_and(|g| g >= 92.0) {
+                Some(larp_overlay::Limiter {
+                    headline: if ru { "Упор в GPU" } else { "GPU-limited" }.to_owned(),
+                    figure: gpu_percent.map(|g| format!("{g:.0}%")),
+                    tip: None,
+                    urgent: false,
+                })
+            } else if cpu.as_ref().and_then(|c| c.busiest_thread).is_some_and(|t| t >= 85.0) {
+                let t = cpu.as_ref().and_then(|c| c.busiest_thread).unwrap_or(0.0);
+                Some(larp_overlay::Limiter {
+                    headline: if ru { "Упор в поток CPU" } else { "CPU thread" }.to_owned(),
+                    figure: Some(format!("{t:.0}%")),
+                    tip: None,
+                    urgent: false,
+                })
+            } else if cpu.as_ref().is_some_and(|c| c.pc >= 85.0 || (gpu_percent.is_some_and(|g| g < 85.0) && c.own >= 35.0)) {
+                Some(larp_overlay::Limiter {
+                    headline: if ru { "Упор в CPU" } else { "CPU-limited" }.to_owned(),
+                    figure: cpu.as_ref().map(|c| format!("{:.0}%", c.own)),
+                    tip: None,
+                    urgent: false,
+                })
+            } else {
+                Some(larp_overlay::Limiter {
+                    headline: if ru { "Сбалансировано" } else { "Balanced" }.to_owned(),
+                    figure: None,
+                    tip: None,
+                    urgent: false,
+                })
+            };
             larp_overlay::PerfView {
                 version: String::new(),
                 fps,
@@ -990,13 +1229,13 @@ mod sampler {
                 frame_generation,
                 render,
                 lows,
-                limiter: None,
+                limiter,
                 full: Some(Box::new(Full {
                     gpu_percent,
                     gpu_temp_c: super::nvml_gpu_temp_c(),
                     copied_mb,
                     cpu,
-                    cpu_temp_c: None,
+                    cpu_temp_c: super::cpu_temp_c(),
                     ram: crate::host::private_bytes(),
                     ram_total: super::total_physical_ram(),
                     vram,

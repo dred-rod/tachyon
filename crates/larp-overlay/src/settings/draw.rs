@@ -157,10 +157,24 @@ fn choices(c: &mut Canvas, t: &Theme, view: &SettingsView) {
 
 fn row(c: &mut Canvas, t: &Theme, view: &SettingsView, i: usize, rect: Rect, setting: &Setting) {
     let selected = view.selected == i;
+    let hovered = matches!(
+        view.hover,
+        Some(
+            Target::Row(r)
+                | Target::Previous(r)
+                | Target::Next(r)
+                | Target::Switch(r)
+                | Target::Slider(r, _)
+                | Target::Press(r)
+        ) if r == i
+    );
     let card = Rect::new(rect.x, rect.y + 2.0, rect.width, (rect.height - 4.0).max(1.0));
     if selected {
         c.surface(card, 14.0, t.panel.mix(t.surface, 0.65));
         c.outline(card, 14.0, 1.0, t.accent.mix(t.line_strong, 0.5));
+    } else if hovered {
+        c.surface(card, 14.0, t.panel.mix(t.surface, 0.45));
+        c.outline(card, 14.0, 1.0, t.line_strong.mix(t.accent, 0.3));
     } else {
         c.surface(card, 14.0, t.panel);
         c.outline(card, 14.0, 1.0, t.line);

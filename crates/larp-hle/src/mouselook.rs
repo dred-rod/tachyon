@@ -186,11 +186,166 @@ fn ptr_ok(at: u64) -> bool {
     at >= 0x1_0000 && (at >> 47) == 0 && (at & 3) == 0
 }
 
-fn fw_set_look_locked(_: bool) {}
-fn fw_discard_mouse() {}
-fn fw_mark_input_consumed(_: [f32; 2]) {}
-fn fw_record_mouse_counts(_: i32, _: i32) {}
-fn fw_active() -> bool { false }
+static CUM_MOUSE_COUNTS: AtomicPair = AtomicPair::new();
+static MOUSE_EPOCH: AtomicU64 = AtomicU64::new(0);
+static FW_LOOK_LOCKED: AtomicBool = AtomicBool::new(false);
+
+struct RawSample {
+    serial: AtomicU64,
+    time: AtomicU64,
+    counts: AtomicU64,
+}
+
+const RAW_HISTORY: usize = 256;
+static RAW_MOUSE: [RawSample; RAW_HISTORY] = [const {
+    RawSample { serial: AtomicU64::new(0), time: AtomicU64::new(0), counts: AtomicU64::new(0) }
+}; RAW_HISTORY];
+static RAW_SERIAL: AtomicU64 = AtomicU64::new(0);
+
+fn remember_mouse() {
+    let next = RAW_SERIAL.load(Ordering::Relaxed) + 1;
+    let slot = &RAW_MOUSE[next as usize % RAW_HISTORY];
+    slot.serial.store(0, Ordering::SeqCst);
+    slot.time.store(now_us(), Ordering::SeqCst);
+    slot.counts.store(CUM_MOUSE_COUNTS.0.load(Ordering::Relaxed), Ordering::SeqCst);
+    slot.serial.store(next, Ordering::SeqCst);
+    RAW_SERIAL.store(next, Ordering::Release);
+}
+
+fn raw_sample(serial: u64) -> Option<(u64, [i32; 2])> {
+    if serial == 0 {
+        return None;
+    }
+    let slot = &RAW_MOUSE[serial as usize % RAW_HISTORY];
+    let before = slot.serial.load(Ordering::SeqCst);
+    let time = slot.time.load(Ordering::SeqCst);
+    let (x, y) = AtomicPair::unpack(slot.counts.load(Ordering::SeqCst));
+    (before == serial && slot.serial.load(Ordering::SeqCst) == serial).then_some((time, [x, y]))
+}
+
+struct TickMouseAnchor {
+    sequence: AtomicU64,
+    time: AtomicU64,
+    counts: AtomicU64,
+    gains: AtomicU64,
+    epoch: AtomicU64,
+}
+
+static TICK_ANCHOR: TickMouseAnchor = TickMouseAnchor {
+    sequence: AtomicU64::new(0),
+    time: AtomicU64::new(0),
+    counts: AtomicU64::new(0),
+    gains: AtomicU64::new(0),
+    epoch: AtomicU64::new(0),
+};
+
+impl TickMouseAnchor {
+    fn latch(&self, time: u64, [x, y]: [i32; 2], gains: [f32; 2]) {
+        let sequence = self.sequence.load(Ordering::SeqCst);
+        if sequence % 2 != 0
+            || self
+                .sequence
+                .compare_exchange(sequence, sequence + 1, Ordering::SeqCst, Ordering::SeqCst)
+                .is_err()
+        {
+            return;
+        }
+        self.counts.store(AtomicPair::pack(x, y), Ordering::SeqCst);
+        self.gains
+            .store(AtomicPair::pack(gains[0].to_bits() as i32, gains[1].to_bits() as i32), Ordering::SeqCst);
+        self.epoch.store(MOUSE_EPOCH.load(Ordering::Relaxed), Ordering::SeqCst);
+        self.time.store(time, Ordering::SeqCst);
+        self.sequence.store(sequence + 2, Ordering::SeqCst);
+    }
+
+    fn read(&self) -> larp_gpu::framewarp::MouseAnchor {
+        let sequence = self.sequence.load(Ordering::SeqCst);
+        let time_us = self.time.load(Ordering::SeqCst);
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        let (x, y) = AtomicPair::unpack(self.counts.load(Ordering::SeqCst));
+        let (gx, gy) = AtomicPair::unpack(self.gains.load(Ordering::SeqCst));
+        if sequence % 2 != 0
+            || self.sequence.load(Ordering::SeqCst) != sequence
+            || epoch != MOUSE_EPOCH.load(Ordering::Relaxed)
+        {
+            return Default::default();
+        }
+        larp_gpu::framewarp::MouseAnchor {
+            time_us,
+            counts: [x, y],
+            epoch,
+            gain: [f64::from(f32::from_bits(gx as u32)), f64::from(f32::from_bits(gy as u32))],
+        }
+    }
+}
+
+fn warp_input() -> larp_gpu::framewarp::Input {
+    let base = SCREENS.load(Ordering::Acquire);
+    let time_us = now_us();
+    let (x, y) = AtomicPair::unpack(CUM_MOUSE_COUNTS.0.load(Ordering::Acquire));
+    let serial = RAW_SERIAL.load(Ordering::Acquire);
+    let mut phase = [0.0; 2];
+    let mut mouse_us = time_us;
+    if let Some((latest, counts)) = raw_sample(serial) {
+        mouse_us = latest;
+        let lag = time_us.saturating_sub(latest);
+        if lag < 6_000
+            && let Some((previous, counts_before)) = raw_sample(serial.saturating_sub(8))
+        {
+            let dt = latest.saturating_sub(previous);
+            if (1..=100_000).contains(&dt) {
+                phase = std::array::from_fn(|i| {
+                    (f64::from(counts[i].wrapping_sub(counts_before[i])) * lag as f64 / dt as f64)
+                        .clamp(-0.5, 0.5)
+                });
+            }
+        }
+    }
+    let gameplay = base != 0
+        && screen_shown(base, false).is_none()
+        && !radial_wheel_active()
+        && !crate::vehicle::is_cinematic_camera_active()
+        && !FW_LOOK_LOCKED.load(Ordering::Relaxed);
+    larp_gpu::framewarp::Input {
+        time_us,
+        mouse_us,
+        mouse: [x, y],
+        mouse_phase: phase,
+        anchor: TICK_ANCHOR.read(),
+        stick: [0.0; 2],
+        stick_age_us: 0,
+        gameplay,
+        first_person: crate::firstperson::on(),
+    }
+}
+
+fn fw_set_look_locked(locked: bool) {
+    FW_LOOK_LOCKED.store(locked, Ordering::Relaxed);
+}
+
+fn fw_discard_mouse() {
+    MOUSE_EPOCH.fetch_add(1, Ordering::Relaxed);
+}
+
+fn fw_mark_input_consumed(scale: [f32; 2]) {
+    if !fw_active() {
+        return;
+    }
+    let (x, y) = AtomicPair::unpack(CUM_MOUSE_COUNTS.0.load(Ordering::Acquire));
+    TICK_ANCHOR.latch(now_us(), [x, y], [-scale[0], scale[1]]);
+}
+
+fn fw_record_mouse_counts(dx: i32, dy: i32) {
+    if !fw_active() || (dx == 0 && dy == 0) {
+        return;
+    }
+    CUM_MOUSE_COUNTS.add(dx, dy);
+    remember_mouse();
+}
+
+fn fw_active() -> bool {
+    larp_gpu::framewarp::wanted()
+}
 
 /// The look hook is in: the mouse aims 1:1.
 pub fn installed() -> bool {
@@ -201,7 +356,11 @@ pub fn installed() -> bool {
 /// `NativeAim` not off and the image (`blake3_hex`) is [`BUILD`]. Call
 /// before the title runs.
 pub fn install_for(blake3_hex: &str, base: usize) {
-    SCREENS.store(if blake3_hex == BUILD { base } else { 0 }, Ordering::Release);
+    let known = blake3_hex == BUILD;
+    SCREENS.store(if known { base } else { 0 }, Ordering::Release);
+    if known {
+        larp_gpu::framewarp::set_input_source(warp_input);
+    }
     let Some(aim) = crate::modules::gameinput::aim_settings() else { return };
     if !aim.native {
         tracing::info!("mouse aiming: through the right stick (NativeAim = 0)");
@@ -414,7 +573,7 @@ fn take_delta(block: usize, engine_ms: u32, scale: [f32; 2]) -> (i32, i32) {
     }
     let Some((dx, dy)) = RAW_DELTA.take(last, now) else {
         *latch = (0, 0, 0, 0, 0);
-        fw_discard_mouse();
+        fw_mark_input_consumed(scale);
         return (0, 0);
     };
     // Only a fresh drain advances the watermark. A second camera can reuse

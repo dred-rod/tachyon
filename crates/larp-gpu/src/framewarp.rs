@@ -94,8 +94,10 @@ pub fn with_fg() -> bool {
     }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("LARP_FRAME_WARP_WITH_FG")
-            .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+        match std::env::var("LARP_FRAME_WARP_WITH_FG") {
+            Ok(v) => !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"),
+            Err(_) => true,
+        }
     })
 }
 

@@ -146,6 +146,12 @@ pub(super) const STARTS: &[Start] = &[
         first: None,
     },
     Start {
+        key: "hide_pipeline_banner",
+        store: Store::Menu,
+        values: OFF_ON,
+        first: None,
+    },
+    Start {
         key: "panel_scale",
         store: Store::Menu,
         values: &[("50", "50%"), ("60", "60%"), ("70", "70%"), ("80", "80%"), ("90", "90%"), ("100", "100%"), ("110", "110%"), ("120", "120%"), ("130", "130%"), ("140", "140%"), ("150", "150%")],
@@ -521,6 +527,13 @@ pub(super) fn set(s: &mut State, i: usize, to: usize) {
     if o.key == "mixed_input" {
         menu::set_value(s, o.key, Some(value));
         println!("settings       menu: mixed_input -> {}", name(o.values[to].1));
+        return;
+    }
+    if o.key == "hide_pipeline_banner" {
+        let hide = value == "on";
+        menu::set_value(s, o.key, (to != default_of(o)).then_some(value));
+        larp_gpu::pipeline::set_hide_banner(hide);
+        println!("settings       menu: hide_pipeline_banner -> {}", name(o.values[to].1));
         return;
     }
     if o.key == "depth_of_field" {

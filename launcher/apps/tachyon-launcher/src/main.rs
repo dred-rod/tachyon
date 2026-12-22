@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![windows_subsystem = "windows"]
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use std::time::Duration;
 use sysinfo::System;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use tao::window::WindowBuilder;
+use tao::window::{ResizeDirection, WindowBuilder};
 use wry::WebViewBuilder;
 
 mod runtimes;
@@ -27,6 +27,7 @@ const APP_JS: &str = include_str!("app.js");
 enum UserEvent {
     EvalJs(String),
     Drag,
+    Resize(ResizeDirection),
     Minimize,
     Close,
 }
@@ -90,10 +91,12 @@ struct InitPayload {
 enum IpcCmd {
     Init,
     Drag,
+    Resize { dir: String },
     Minimize,
     Close,
     SetOption { key: String, value: String },
     ApplyPreset { profile: String },
+    ApplyConsoleProfile { console: String },
     PickGameDir,
     PickLocation { kind: String },
     Play { profile: Option<String> },
@@ -584,6 +587,14 @@ fn build_init_payload(root: &Path) -> InitPayload {
         apply_preset(root, rec);
         options = read_options(&root.join("options.ini"));
     }
+    if !options.contains_key("console_profile") {
+        let cp = if options.get("_console").map(String::as_str) == Some("s") {
+            "series-s"
+        } else {
+            "series-x"
+        };
+        options.insert("console_profile".to_string(), cp.to_string());
+    }
     let controls_path = options
         .get("bindings_path")
         .filter(|s| !s.is_empty())
@@ -625,6 +636,15 @@ fn build_init_payload(root: &Path) -> InitPayload {
         "frame_generator",
         "frame_generation",
         "first_person",
+        "language",
+        "scaling_mode",
+        "taa",
+        "motion_blur",
+        "motion_blur_scale",
+        "motion_blur_limit",
+        "sync_interval",
+        "async_compute_enabled",
+        "texture_bias",
         "reflex",
         "frame_warp",
         "aniso_16",
@@ -655,6 +675,7 @@ fn build_init_payload(root: &Path) -> InitPayload {
         let style_settings = read_options_raw(&pdir.join("menu_style.ini"));
         for k in [
             "display_mode",
+            "hide_pipeline_banner",
             "menu_opacity",
             "menu_scale",
             "panel_opacity",
@@ -792,11 +813,125 @@ fn apply_overlay_env(root: &Path, cmd: &mut Command) {
 
 fn recommended_preset_for_hw(vram_gb: f64) -> &'static str {
     if vram_gb > 0.0 && vram_gb < 7.0 {
-        "Low-End (6 GB)"
+        "max-fps"
     } else if vram_gb >= 7.0 && vram_gb < 11.0 {
-        "Series S"
+        "performance"
     } else {
-        "High End PC"
+        "balanced"
+    }
+}
+
+const PS5_PRO_DETAIL: &[(&str, &str)] = &[
+    ("bvh_quality", "ultra"),
+    ("rt_directional_shadows", "low"),
+    ("rt_lod_light_shadows", "on"),
+    ("rt_dynamic_shadows", "on"),
+    ("global_illumination_quality", "high"),
+    ("reflection_quality", "high"),
+    ("mirror_quality", "high"),
+    ("directional_shadow_quality", "high"),
+    ("local_shadow_quality", "high"),
+    ("shadow_soft_shadows", "high"),
+    ("directional_screen_space_shadow_quality", "2"),
+    ("lighting_quality", "high"),
+    ("particle_quality", "high"),
+    ("subsurface_scatter_quality", "high"),
+    ("tessellation", "high"),
+    ("texture_quality", "high"),
+    ("volumetrics_quality", "medium"),
+    ("water_quality", "high"),
+    ("async_compute_enabled", "on"),
+    ("damage_models_enabled", "on"),
+    ("decal_quality", "high"),
+    ("decoration_resolution_shift", "0"),
+    ("deepsurface_quality", "high"),
+    ("fur_display_quality", "high"),
+    ("hair_gpu_memory_budget", "high"),
+    ("hair_simulation_quality", "high"),
+    ("texture_streaming_quality", "medium"),
+    ("ped_max_texture_quality", "high"),
+    ("ped_prop_max_texture_quality", "high"),
+    ("pom_quality", "high"),
+    ("shadow_alpha_shadow_quality", "high"),
+    ("shadow_alpha_tinted_shadows", "on"),
+    ("shadow_grass_shadows", "high"),
+    ("shadow_long_shadows", "on"),
+    ("shadow_particle_shadows", "on"),
+    ("tree_tessellation_enabled", "off"),
+    ("vehicle_max_texture_quality", "ultra"),
+    ("vehicle_hd_count", "2"),
+    ("volumetrics_lighting_quality", "medium"),
+    ("volumetrics_raymarch_resolution_unclamped", "on"),
+    ("water_lighting_quality", "high"),
+    ("water_simulation_quality", "high"),
+    ("water_surface_wave_sim_quality", "high"),
+    ("weapon_max_texture_quality", "medium"),
+    ("map_msaa", "on"),
+    ("vrs_enabled", "on"),
+    ("timecycle_quality", "medium"),
+];
+
+fn apply_console_profile(root: &Path, console: &str) {
+    let target = match console.trim() {
+        "series-s" | "Series S" | "s" => "series-s",
+        "ps5-pro" | "PS5 Pro" => "ps5-pro",
+        _ => "series-x",
+    };
+    let opts_path = root.join("options.ini");
+    let current_opts = read_options(&opts_path);
+    let was_pro = current_opts
+        .get("console_profile")
+        .is_some_and(|v| v == "ps5-pro")
+        || current_opts
+            .get("launcher_preset")
+            .is_some_and(|v| v == "PS5 Pro");
+    let data_dir = resolve_data_dir(root, &current_opts);
+    let game_settings_path = find_profile_dir(&data_dir)
+        .unwrap_or_else(|| data_dir.clone())
+        .join("settings.ini");
+    let (gpu_name, _, _) = detect_gpu();
+    let is_nvidia = gpu_name.to_ascii_lowercase().contains("nvidia");
+
+    let console_flag = if target == "series-s" { "s" } else { "x" };
+    let _ = write_option(&opts_path, "_console", console_flag);
+    let _ = write_option(&opts_path, "console_profile", target);
+
+    if target == "ps5-pro" {
+        for (k, v) in PS5_PRO_DETAIL {
+            let _ = write_option(&game_settings_path, k, v);
+        }
+        if let Some(um) = current_opts.get("upscaler_mode").filter(|v| !v.is_empty() && *v != "default") {
+            let _ = write_option(&game_settings_path, "rr_mode", um);
+        }
+        if is_nvidia {
+            let _ = write_option(&opts_path, "ray_reconstruction", "on");
+            let _ = write_option(&opts_path, "reflex", "boost");
+            let _ = write_option(&game_settings_path, "reflex", "boost");
+            if current_opts
+                .get("upscaler")
+                .is_none_or(|u| u == "dlss" || u == "default")
+            {
+                let _ = write_option(&opts_path, "upscaler", "dlss");
+                let _ = write_option(&game_settings_path, "upscaler", "dlss-rr");
+            }
+        }
+    } else if was_pro {
+        for (k, _) in PS5_PRO_DETAIL {
+            let _ = write_option(&game_settings_path, k, "default");
+        }
+        let _ = write_option(&opts_path, "ray_reconstruction", "off");
+        let up = current_opts
+            .get("upscaler")
+            .map(String::as_str)
+            .unwrap_or("default");
+        let _ = write_option(&game_settings_path, "upscaler", up);
+        let reflex_val = if is_nvidia && (up == "dlss" || up == "default") {
+            "on"
+        } else {
+            "default"
+        };
+        let _ = write_option(&opts_path, "reflex", reflex_val);
+        let _ = write_option(&game_settings_path, "reflex", reflex_val);
     }
 }
 
@@ -807,8 +942,65 @@ fn apply_preset(root: &Path, profile: &str) {
     let game_settings_path = find_profile_dir(&data_dir)
         .unwrap_or_else(|| data_dir.clone())
         .join("settings.ini");
-    let (gpu_name, _, _) = detect_gpu();
+    let (gpu_name, vram_gb, _) = detect_gpu();
     let is_nvidia = gpu_name.to_ascii_lowercase().contains("nvidia");
+
+    if profile == "custom" {
+        let _ = write_option(&opts_path, "launcher_preset", "custom");
+        return;
+    }
+
+    let vodka_spec = match profile {
+        "max-fps" => Some(("performance", "1 level down", "0.75", "40%", "40%")),
+        "performance" => Some(("balanced", "full", "0.85", "50%", "50%")),
+        "balanced" => Some(("quality", "full", "1.00", "75%", "75%")),
+        "quality" => Some(("quality", "full", "1.00", "100%", "100%")),
+        _ => None,
+    };
+
+    if let Some((up_mode, tex_detail, view_dist, crowd, traffic)) = vodka_spec {
+        let up = if is_nvidia { "dlss" } else { "fsr" };
+        let rr_on = is_nvidia
+            && current_opts
+                .get("ray_reconstruction")
+                .is_some_and(|v| v == "on");
+        let up_game = if up == "dlss" && rr_on { "dlss-rr" } else { up };
+        for (k, v) in [
+            ("upscaler", up),
+            ("upscaler_mode", up_mode),
+            ("texture_detail", tex_detail),
+            ("view_distance", view_dist),
+            ("crowd_density", crowd),
+            ("traffic_density", traffic),
+            ("frame_generator", up),
+            ("frame_generation", "2x"),
+        ] {
+            let _ = write_option(&opts_path, k, v);
+        }
+        for (k, v) in [
+            ("upscaler", up_game),
+            ("upscaler_mode", up_mode),
+            ("rr_mode", up_mode),
+            ("texture_detail", tex_detail),
+            ("crowd_density", crowd),
+            ("traffic_density", traffic),
+            ("frame_generator", up),
+            ("frame_generation", "2x"),
+        ] {
+            let _ = write_option(&game_settings_path, k, v);
+        }
+        if !current_opts.contains_key("console_profile") {
+            let cp = if vram_gb > 0.0 && vram_gb < 11.0 {
+                "series-s"
+            } else {
+                "series-x"
+            };
+            let _ = write_option(&opts_path, "console_profile", cp);
+            let _ = write_option(&opts_path, "_console", if cp == "series-s" { "s" } else { "x" });
+        }
+        let _ = write_option(&opts_path, "launcher_preset", profile);
+        return;
+    }
 
     let canonical = normalize_launch_profile(Some(profile)).unwrap_or(profile);
     let preset_file = root
@@ -880,7 +1072,44 @@ fn apply_preset(root: &Path, profile: &str) {
     let _ = write_option(&opts_path, "launcher_preset", canonical);
 }
 
+#[cfg(windows)]
+fn ensure_single_instance() -> bool {
+    use core::ffi::c_void;
+    const ERROR_ALREADY_EXISTS: u32 = 183;
+    const SW_RESTORE: i32 = 9;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateMutexW(attrs: *const c_void, initial_owner: i32, name: *const u16) -> *mut c_void;
+        fn GetLastError() -> u32;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn FindWindowW(class_name: *const u16, window_name: *const u16) -> *mut c_void;
+        fn ShowWindow(hwnd: *mut c_void, cmd_show: i32) -> i32;
+        fn SetForegroundWindow(hwnd: *mut c_void) -> i32;
+    }
+    let name: Vec<u16> = "Local\\TachyonLauncherSingleInstance\0".encode_utf16().collect();
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
+        if !handle.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
+            let title: Vec<u16> = "Tachyon Launcher\0".encode_utf16().collect();
+            let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+            if !hwnd.is_null() {
+                ShowWindow(hwnd, SW_RESTORE);
+                SetForegroundWindow(hwnd);
+            }
+            return false;
+        }
+        std::mem::forget(handle);
+    }
+    true
+}
+
 fn main() -> anyhow::Result<()> {
+    #[cfg(windows)]
+    if !ensure_single_instance() {
+        return Ok(());
+    }
     let root = find_root_dir();
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -933,14 +1162,34 @@ fn main() -> anyhow::Result<()> {
             };
             match cmd {
                 IpcCmd::Init => {
-                    let payload = build_init_payload(&root_ipc);
-                    if let Ok(json) = serde_json::to_string(&payload) {
-                        send_js(&proxy_ipc, format!("window.__onInit({json})"));
-                    }
-                    spawn_update_check(&root_ipc, &proxy_ipc);
+                    let root_init = root_ipc.clone();
+                    let proxy_init = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        let payload = build_init_payload(&root_init);
+                        if let Ok(json) = serde_json::to_string(&payload) {
+                            send_js(&proxy_init, format!("window.__onInit({json})"));
+                        }
+                        spawn_update_check(&root_init, &proxy_init);
+                    });
                 }
                 IpcCmd::Drag => {
                     let _ = proxy_ipc.send_event(UserEvent::Drag);
+                }
+                IpcCmd::Resize { dir } => {
+                    let rdir = match dir.as_str() {
+                        "n" => Some(ResizeDirection::North),
+                        "s" => Some(ResizeDirection::South),
+                        "w" => Some(ResizeDirection::West),
+                        "e" => Some(ResizeDirection::East),
+                        "nw" => Some(ResizeDirection::NorthWest),
+                        "ne" => Some(ResizeDirection::NorthEast),
+                        "sw" => Some(ResizeDirection::SouthWest),
+                        "se" => Some(ResizeDirection::SouthEast),
+                        _ => None,
+                    };
+                    if let Some(d) = rdir {
+                        let _ = proxy_ipc.send_event(UserEvent::Resize(d));
+                    }
                 }
                 IpcCmd::Minimize => {
                     let _ = proxy_ipc.send_event(UserEvent::Minimize);
@@ -987,6 +1236,15 @@ fn main() -> anyhow::Result<()> {
                                     | "frame_generator"
                                     | "frame_generation"
                                     | "first_person"
+                                    | "language"
+                                    | "scaling_mode"
+                                    | "taa"
+                                    | "motion_blur"
+                                    | "motion_blur_scale"
+                                    | "motion_blur_limit"
+                                    | "sync_interval"
+                                    | "async_compute_enabled"
+                                    | "texture_bias"
                                     | "reflex"
                                     | "frame_warp"
                                     | "aniso_16"
@@ -996,6 +1254,9 @@ fn main() -> anyhow::Result<()> {
                                     | "rt_ultra"
                             ) {
                                 let _ = write_option(&pdir.join("settings.ini"), &key, &value);
+                                if key == "upscaler_mode" {
+                                    let _ = write_option(&pdir.join("settings.ini"), "rr_mode", &value);
+                                }
                             } else if key == "upscaler" || key == "ray_reconstruction" {
                                 let up = cur.get("upscaler").map(String::as_str).unwrap_or("default");
                                 let rr = cur.get("ray_reconstruction").map(String::as_str).unwrap_or("off");
@@ -1004,6 +1265,7 @@ fn main() -> anyhow::Result<()> {
                             } else if matches!(
                                 key.as_str(),
                                 "display_mode"
+                                    | "hide_pipeline_banner"
                                     | "menu_opacity"
                                     | "menu_scale"
                                     | "panel_opacity"
@@ -1029,11 +1291,26 @@ fn main() -> anyhow::Result<()> {
                     );
                 }
                 IpcCmd::ApplyPreset { profile } => {
-                    apply_preset(&root_ipc, &profile);
-                    let payload = build_init_payload(&root_ipc);
-                    if let Ok(json) = serde_json::to_string(&payload) {
-                        send_js(&proxy_ipc, format!("window.__onInit({json})"));
-                    }
+                    let root_ap = root_ipc.clone();
+                    let proxy_ap = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        apply_preset(&root_ap, &profile);
+                        let payload = build_init_payload(&root_ap);
+                        if let Ok(json) = serde_json::to_string(&payload) {
+                            send_js(&proxy_ap, format!("window.__onInit({json})"));
+                        }
+                    });
+                }
+                IpcCmd::ApplyConsoleProfile { console } => {
+                    let root_cp = root_ipc.clone();
+                    let proxy_cp = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        apply_console_profile(&root_cp, &console);
+                        let payload = build_init_payload(&root_cp);
+                        if let Ok(json) = serde_json::to_string(&payload) {
+                            send_js(&proxy_cp, format!("window.__onInit({json})"));
+                        }
+                    });
                 }
                 IpcCmd::PickGameDir => {
                     let root_pick = root_ipc.clone();
@@ -1411,10 +1688,16 @@ fn main() -> anyhow::Result<()> {
                             pcmd.current_dir(&root_sh)
                                 .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
                                 .arg(root_sh.join("bin").join("launch.ps1"));
-                            if let Some(p) = preset.filter(|s| !s.is_empty()) {
+                            if let Some(p) = normalize_launch_profile(preset.as_deref()) {
                                 pcmd.arg("-Profile").arg(p);
                             } else {
                                 pcmd.arg("-NoAutoPreset");
+                                if read_options(&root_sh.join("options.ini"))
+                                    .get("_console")
+                                    .is_some_and(|v| v == "s")
+                                {
+                                    pcmd.arg("-SeriesS");
+                                }
                             }
                             apply_overlay_env(&root_sh, &mut pcmd);
                             #[cfg(windows)]
@@ -1503,6 +1786,9 @@ fn main() -> anyhow::Result<()> {
                             cmd.arg("-Profile").arg(p);
                         } else {
                             cmd.arg("-NoAutoPreset");
+                            if pre_opts.get("_console").is_some_and(|v| v == "s") {
+                                cmd.arg("-SeriesS");
+                            }
                         }
                         apply_overlay_env(&root_play, &mut cmd);
                         #[cfg(windows)]
@@ -1627,6 +1913,9 @@ fn main() -> anyhow::Result<()> {
             }
             Event::UserEvent(UserEvent::Drag) => {
                 let _ = window.drag_window();
+            }
+            Event::UserEvent(UserEvent::Resize(dir)) => {
+                let _ = window.drag_resize_window(dir);
             }
             Event::UserEvent(UserEvent::Minimize) => {
                 window.set_minimized(true);

@@ -2073,7 +2073,6 @@ fn main() -> anyhow::Result<()> {
                             cmd.current_dir(&root_sh)
                                 .arg("translate")
                                 .arg(&game_dir)
-                                .arg("--pipelines")
                                 .env("LARP_CACHE_DIR", &cache_dir)
                                 .env("LARP_PRECOMPILE_PROGRESS", &progress)
                                 .stdin(Stdio::null())

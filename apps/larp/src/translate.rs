@@ -161,10 +161,10 @@ impl Tally {
     }
 }
 
-/// The optional checks after emission, one set per thread.
-struct Checks {
+/// The optional checks after emission, validator per thread and shared host device.
+struct Checks<'a> {
     validator: Option<Validator>,
-    host: Option<(Host, emit::HostShader)>,
+    host: Option<&'a (Host, emit::HostShader)>,
 }
 
 pub fn run(
@@ -191,11 +191,19 @@ pub fn run(
                 .map_or("dxil.dll".into(), |p| p.display().to_string())
         );
     }
-    if pipelines {
-        Host::new().map_err(anyhow::Error::msg)?;
-    }
-    let threads =
-        jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()));
+    let shared_host = if pipelines {
+        Some((Host::new().map_err(anyhow::Error::msg)?, host::stub_ps()))
+    } else {
+        None
+    };
+    let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let threads = jobs.unwrap_or_else(|| {
+        if pipelines {
+            (logical * 3 / 4).clamp(2, 24)
+        } else {
+            logical
+        }
+    });
     let seen = Mutex::new(HashSet::new());
     let total = Mutex::new(Tally::default());
     if let Some(cache_dir) = std::env::var_os("LARP_CACHE_DIR") {
@@ -241,9 +249,7 @@ pub fn run(
                             validator: validate
                                 .then(|| Validator::load(dll.as_deref()).ok())
                                 .flatten(),
-                            host: pipelines
-                                .then(|| Host::new().ok().map(|h| (h, host::stub_ps())))
-                                .flatten(),
+                            host: shared_host.as_ref(),
                         };
                         while let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
                             let before_tr = t.translated;
@@ -402,6 +408,7 @@ fn translate(
         t.programs += 1;
         match larp_gpu::shader_cache::translate_and_cache(&bytes) {
             Ok(shader) => {
+                t.translated += 1;
                 let stage = shader.stage;
                 *counter(t, stage, 0) += 1;
                 *counter(t, stage, 1) += 1;
@@ -647,7 +654,7 @@ fn check(
             &shader.dxil,
         );
     }
-    if let Some((h, stub_ps)) = &checks.host {
+    if let Some((h, stub_ps)) = checks.host {
         let made = match shader.stage {
             HwStage::Vs => h.pipeline(&shader, stub_ps).map(drop),
             HwStage::Cs => h.compute_pipeline(&shader).map(drop),

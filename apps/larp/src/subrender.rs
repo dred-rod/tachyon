@@ -2641,6 +2641,18 @@ extern "system" fn light_at_49b(a: usize, b: usize, c: usize, d: usize) -> u64 {
     result
 }
 
+/// Replaces `0x15b62eb: call 0x359a320`, which lights the reflection rays.
+/// Part B waits for `PAST_46` so Part A / A2's setter of `REFLECTION_BLOCK`
+/// finishes before Part B binds it, preventing night glass and headlight flicker.
+extern "system" fn light_at_62eb() -> u64 {
+    if TLS_LIGHT_ROLE.with(|cell| cell.get()) == 2 {
+        light_wait_past_46();
+    }
+    let f: extern "system" fn() -> u64 =
+        unsafe { std::mem::transmute(LPT_BASE.load(Ordering::Relaxed) + 0x0359_A320) };
+    f()
+}
+
 /// Replaces `0x15b644a: call 0x369a50` (`Marker 0x4e`). In 2-way mode, Part B
 /// waits for `PART_A_DONE`; in 3-way mode, Part C syncs at `0x15b63b4` via
 /// `LARP_LIGHTING_3WAY_SYNC` (default `none`).
@@ -3148,6 +3160,7 @@ fn install_lpt_scheduler(s: &Subrender, base: usize, threads: usize) {
             const AT_48_OLD: [u8; 5] = [0xE8, 0x37, 0x3E, 0xDB, 0xFE];
             const AT_49_OLD: [u8; 5] = [0xE8, 0xE5, 0x3D, 0xDB, 0xFE];
             const AT_49B_OLD: [u8; 5] = [0xE8, 0x04, 0x23, 0xCE, 0x01];
+            const AT_62EB_OLD: [u8; 5] = [0xE8, 0x30, 0x40, 0xFE, 0x01];
             const AT_63B4_OLD: [u8; 5] = [0xE8, 0x27, 0xBF, 0xD1, 0x03];
             const AT_4E_OLD: [u8; 5] = [0xE8, 0x01, 0x36, 0xDB, 0xFE];
 
@@ -3155,6 +3168,7 @@ fn install_lpt_scheduler(s: &Subrender, base: usize, threads: usize) {
             let h2 = larp_loader::call_site(base + 0x015B_58AE, &AT_47_OLD, light_at_47 as *const () as usize);
             let h3 = larp_loader::call_site(base + 0x015B_5C66, &AT_49_OLD, larp_light_at_49 as *const () as usize);
             let h4 = larp_loader::call_site(base + 0x015B_6207, &AT_49B_OLD, light_at_49b as *const () as usize);
+            let _h_62eb = larp_loader::call_site(base + 0x015B_62EB, &AT_62EB_OLD, light_at_62eb as *const () as usize);
             let h5 = larp_loader::call_site(base + 0x015B_644A, &AT_4E_OLD, light_at_4e as *const () as usize);
             match (&free_ok, h1, h2, h3, h4, h5) {
                 (Ok(()), Ok(()), Ok(()), Ok(()), Ok(()), Ok(())) => {

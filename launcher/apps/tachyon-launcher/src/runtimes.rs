@@ -390,6 +390,28 @@ pub fn read_runtime_dirs(root: &Path) -> Vec<std::path::PathBuf> {
     Vec::new()
 }
 
+fn find_in_subdirs(dir: &Path, leaf: &std::ffi::OsStr, sha256: &str, depth: usize) -> Option<std::path::PathBuf> {
+    if depth == 0 {
+        return None;
+    }
+    let entries = fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            if p.file_name() == Some(leaf)
+                && file_sha256_hex(&p).is_some_and(|h| h.eq_ignore_ascii_case(sha256))
+            {
+                return Some(p);
+            }
+        } else if p.is_dir() {
+            if let Some(found) = find_in_subdirs(&p, leaf, sha256, depth - 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
 fn find_matching_member(extra_dirs: &[std::path::PathBuf], folder: &str, m: &Member) -> Option<std::path::PathBuf> {
     let leaf = Path::new(m.name).file_name();
     for dir in extra_dirs {
@@ -414,6 +436,11 @@ fn find_matching_member(extra_dirs: &[std::path::PathBuf], folder: &str, m: &Mem
                         return Some(cand);
                     }
                 }
+            }
+        }
+        if let Some(l) = leaf {
+            if let Some(found) = find_in_subdirs(dir, l, m.sha256, 4) {
+                return Some(found);
             }
         }
     }

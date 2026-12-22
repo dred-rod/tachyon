@@ -157,7 +157,7 @@ const SCHEMA = {
       { key: 'resolution', label: 'Разрешение', type: 'select', def: 'default', opts: [['default','Авто'],['3840x2400','3840×2400'],['3840x2160','3840×2160'],['3440x1440','3440×1440'],['2560x1600','2560×1600'],['2560x1440','2560×1440'],['1920x1200','1920×1200'],['1920x1080','1920×1080'],['1680x1050','1680×1050'],['1664x936','1664×936'],['1280x800','1280×800'],['1280x720','1280×720']] },
       { key: 'display_mode', label: 'Режим отображения', type: 'select', def: 'borderless', opts: [['borderless','Без рамок'],['fullscreen','Полный экран'],['windowed','Окно']] },
       { key: 'monitor', label: 'Монитор', type: 'select', def: 'primary', opts: [['primary','Основной'],['1','Монитор 1'],['2','Монитор 2']] },
-      { key: 'frame_rate', label: 'Лимит FPS', type: 'select', def: 'menu', opts: [['menu','Из игры'],['30','30 FPS'],['40','40 FPS'],['60','60 FPS'],['72','72 FPS'],['90','90 FPS'],['120','120 FPS'],['144','144 FPS'],['165','165 FPS'],['240','240 FPS'],['uncapped','Без лимита']] },
+      { key: 'frame_rate', label: 'Лимит FPS', type: 'select', def: 'menu', opts: [['menu','Из игры'],['20','20 FPS'],['30','30 FPS'],['40','40 FPS'],['60','60 FPS'],['120','120 FPS']] },
       { key: 'vsync', label: 'Вертикальная синхронизация', type: 'switch', on: 'on', off: 'off' },
       { key: 'no_tearing', label: 'Без разрывов (Tearing)', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
       { key: 'frame_pacing', label: 'Frame Pacing', type: 'select', def: 'cap', opts: [['cap','Cap'],['auto','Авто'],['off','Выкл']] },

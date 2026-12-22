@@ -584,6 +584,27 @@ fn build_init_payload(root: &Path) -> InitPayload {
         apply_preset(root, rec);
         options = read_options(&root.join("options.ini"));
     }
+    let controls_path = options
+        .get("bindings_path")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| root.join("controls.ini"));
+    let ctrl_raw = read_options_raw(&controls_path);
+    for (ck, def) in [
+        ("NativeAim", "1"),
+        ("AimSensitivity", "0.0015"),
+        ("InvertY", "0"),
+        ("MenuMouse", "1"),
+        ("WheelWeaponSwitch", "1"),
+        ("KeyboardDriving", "1"),
+        ("VehicleAutoCenter", "auto"),
+        ("NativeActions", "1"),
+        ("SprintMode", "tap"),
+    ] {
+        let val = ctrl_raw.get(ck).cloned().unwrap_or_else(|| def.to_string());
+        options.insert(format!("ctrl_{ck}"), val);
+    }
     let larp_exe = resolve_larp_exe(root, &options);
     let larp_exe_ok = larp_exe.is_file();
     let data_dir = resolve_data_dir(root, &options);
@@ -929,7 +950,16 @@ fn main() -> anyhow::Result<()> {
                 }
                 IpcCmd::SetOption { key, value } => {
                     let opts_path = root_ipc.join("options.ini");
-                    if key == "ultimate_edition" || key == "vice_city_pack" {
+                    if let Some(ctrl_key) = key.strip_prefix("ctrl_") {
+                        let cur = read_options(&opts_path);
+                        let controls_path = cur
+                            .get("bindings_path")
+                            .filter(|s| !s.is_empty())
+                            .map(PathBuf::from)
+                            .filter(|p| p.is_file())
+                            .unwrap_or_else(|| root_ipc.join("controls.ini"));
+                        let _ = write_option(&controls_path, ctrl_key, &value);
+                    } else if key == "ultimate_edition" || key == "vice_city_pack" {
                         let _ = write_option(&opts_path, &key, &value);
                         let cur = read_options(&opts_path);
                         let mut ids: Vec<&str> = Vec::new();

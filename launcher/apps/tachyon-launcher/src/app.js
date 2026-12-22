@@ -171,18 +171,29 @@ const SCHEMA = {
     ]},
   ],
   controls: [
-    { section: 'Клавиатура и мышь', items: [
+    { section: 'Мышь', items: [
+      { key: 'ctrl_NativeAim', label: 'Прямое прицеливание мышью 1:1', type: 'switch', on: '1', off: '0' },
+      { key: 'ctrl_AimSensitivity', label: 'Чувствительность прицеливания 1:1', type: 'select', def: '0.0015', opts: [['0.0008','0.0008'],['0.0010','0.0010'],['0.0012','0.0012'],['0.0015','0.0015'],['0.0020','0.0020'],['0.0025','0.0025'],['0.0030','0.0030'],['0.0040','0.0040']] },
+      { key: 'ctrl_InvertY', label: 'Инверсия оси Y', type: 'switch', on: '1', off: '0' },
+      { key: 'ctrl_MenuMouse', label: 'Курсор мыши в меню и на карте', type: 'switch', on: '1', off: '0' },
+      { key: 'ctrl_WheelWeaponSwitch', label: 'Смена оружия колёсиком мыши', type: 'switch', on: '1', off: '0' },
+    ]},
+    { section: 'Клавиатура', items: [
       { key: 'kbm_controls', label: 'Управление с клавиатуры и мыши', type: 'switch', on: 'on', off: 'off' },
       { key: 'mixed_input', label: 'Совмещённый ввод (мышь + геймпад)', type: 'switch', on: 'on', off: 'off' },
-      { key: 'prompts', label: 'Иконки кнопок', type: 'select', def: 'auto', opts: [['auto','Авто'],['keys','Клавиатура'],['xbox','Xbox'],['playstation','PlayStation']] },
+      { key: 'prompts', label: 'Значки кнопок', type: 'select', def: 'auto', opts: [['auto','Авто'],['keys','Клавиатура'],['xbox','Xbox'],['playstation','PlayStation']] },
+      { key: 'ctrl_NativeActions', label: 'Дополнительные клавиши на ПК', type: 'switch', on: '1', off: '0' },
+      { key: 'ctrl_KeyboardDriving', label: 'Управление транспортом с клавиатуры', type: 'switch', on: '1', off: '0' },
+      { key: 'ctrl_VehicleAutoCenter', label: 'Автоцентрирование камеры транспорта', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'ctrl_SprintMode', label: 'Режим спринта', type: 'select', def: 'tap', opts: [['tap','Нажатие A'],['holda','Удержание A'],['click','Клик стика'],['hold','Удержание']] },
     ]},
-    { section: 'DualSense', items: [
-      { key: 'ds_triggers', label: 'Адаптивные курки', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
+    { section: 'Геймпад (DualSense)', items: [
+      { key: 'ds_triggers', label: 'Адаптивные курки DualSense', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
       { key: 'ds_trigger_rumble', label: 'Вибрация курков', type: 'select', def: 'vibration', opts: [['vibration','Вибрация'],['off','Выкл']] },
-      { key: 'ds_trigger_strength', label: 'Сила курков', type: 'select', def: 'strong', opts: [['weak','Слабая'],['medium','Средняя'],['strong','Сильная']] },
-      { key: 'ds_haptics', label: 'Тактильная отдача', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'ds_trigger_strength', label: 'Сопротивление курков', type: 'select', def: 'strong', opts: [['weak','Слабое'],['medium','Среднее'],['strong','Сильное (PS5)']] },
+      { key: 'ds_haptics', label: 'Тактильная отдача DualSense (USB)', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
       { key: 'ds_haptics_gain', label: 'Сила отдачи', type: 'range', min: 0, max: 10, step: 1, def: 8, unit: '' },
-      { key: 'ds_lightbar', label: 'Подсветка DualSense', type: 'select', def: 'game', opts: [['game','Из игры'],['off','Выкл']] },
+      { key: 'ds_lightbar', label: 'Световая панель', type: 'select', def: 'game', opts: [['game','Из игры'],['off','Выкл']] },
     ]},
   ],
   game: [

@@ -2576,7 +2576,7 @@ function buildSetupGuideCard() {
     b2.className = S.game_exe_ok ? 'btn-upd-primary' : 'btn-sec';
     b2.disabled = !!S.rt_busy;
     b2.textContent = S.rt_busy ? (S.rt_msg || T('downloading')) : T('installMissing');
-    b2.onclick = () => sendIpc({ cmd: 'install_missing_runtimes' });
+    b2.onclick = () => { S.rt_busy = 'all'; S.rt_err = ''; S.rt_msg = T('downloading'); renderContent(); sendIpc({ cmd: 'install_runtime', id: 'all' }); };
     s2Actions.push(b2);
   }
   const b2Show = document.createElement('button');
@@ -3334,9 +3334,27 @@ function renderContent() {
     rtBtns.className = 'quick-row';
     const btnVerify = document.createElement('button');
     btnVerify.className = 'btn-sec';
-    btnVerify.textContent = T('verifyAll');
-    btnVerify.disabled = !!S.rt_busy;
-    btnVerify.onclick = () => sendIpc({ cmd: 'refresh_runtimes' });
+    if (S.rt_verifying) {
+      btnVerify.textContent = L('Проверка…', 'Checking…');
+      btnVerify.disabled = true;
+    } else if (S.rt_verify_done) {
+      const reqRt = S.runtimes.filter(r => r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat');
+      const okRt = reqRt.filter(r => r.status === 'Verified').length;
+      btnVerify.textContent = `✓ ${L('Проверено', 'Checked')} (${okRt}/${reqRt.length})`;
+      btnVerify.style.borderColor = 'rgba(61,220,151,.55)';
+      btnVerify.style.color = '#6ef0b4';
+      btnVerify.disabled = !!S.rt_busy;
+    } else {
+      btnVerify.textContent = T('verifyAll');
+      btnVerify.disabled = !!S.rt_busy;
+    }
+    btnVerify.onclick = () => {
+      S.rt_verifying = true;
+      S.rt_verify_done = false;
+      S.rt_err = '';
+      renderContent();
+      sendIpc({ cmd: 'refresh_runtimes' });
+    };
     const hasMissing = missingRt > 0;
     rtBtns.append(btnVerify);
     if (hasMissing) {
@@ -3791,14 +3809,24 @@ window.__onExtraModsDir = dir => {
   if (S.tab === 'mods') renderContent();
 };
 window.__onRuntimes = list => {
+  const wasVerifying = !!S.rt_verifying;
   S.runtimes = list;
   S.rt_busy = null;
+  S.rt_verifying = false;
   S.rt_msg = '';
   S.rt_done = 0;
   S.rt_total = 0;
+  if (wasVerifying) {
+    S.rt_verify_done = true;
+    clearTimeout(S._rtVerifyTimer);
+    S._rtVerifyTimer = setTimeout(() => {
+      S.rt_verify_done = false;
+      if (S.tab === 'system' && S.sysSubtab === 'runtimes') renderContent();
+    }, 2500);
+  }
   renderTabs();
   syncStatusPill();
-  if (S.tab === 'system') renderContent();
+  if (S.tab === 'system' || S.tab === 'settings') renderContent();
 };
 window.__onRuntimeProgress = (id, done, total, msg) => {
   const switched = S.rt_busy !== id;

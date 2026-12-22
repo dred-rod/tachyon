@@ -1457,10 +1457,12 @@ fn main() -> anyhow::Result<()> {
 
     let launching = Arc::new(Mutex::new(false));
     let active_pid: Arc<Mutex<Option<u32>>> = Arc::new(Mutex::new(None));
+    let stop_requested = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let root_ipc = root.clone();
     let proxy_ipc = proxy.clone();
     let launching_ipc = launching.clone();
     let pid_ipc = active_pid.clone();
+    let stop_ipc = stop_requested.clone();
 
     let init_opts = read_options(&root.join("options.ini"));
     let init_opts_json = serde_json::to_string(&init_opts).unwrap_or_else(|_| "{}".to_owned());
@@ -2005,6 +2007,9 @@ fn main() -> anyhow::Result<()> {
                     let root_sh = root_ipc.clone();
                     let proxy_sh = proxy_ipc.clone();
                     let launching_done = launching_ipc.clone();
+                    let pid_sh = pid_ipc.clone();
+                    let stop_sh = stop_ipc.clone();
+                    stop_sh.store(false, std::sync::atomic::Ordering::SeqCst);
                     let preset = read_options(&root_sh.join("options.ini"))
                         .get("launcher_preset")
                         .cloned();
@@ -2045,7 +2050,8 @@ fn main() -> anyhow::Result<()> {
                                 cmd.creation_flags(0x0800_0000);
                                 match cmd.spawn() {
                                     Ok(mut child) => {
-                                        loop {
+                                        *pid_sh.lock().unwrap() = Some(child.id());
+                                        let res_tr = loop {
                                             if let Ok(raw) = fs::read_to_string(&progress) {
                                                 let cols: Vec<&str> = raw.trim().split('\t').collect();
                                                 let done: u64 = cols.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -2061,6 +2067,10 @@ fn main() -> anyhow::Result<()> {
                                             }
                                             if let Ok(Some(st)) = child.try_wait() {
                                                 if !st.success() {
+                                                    if stop_sh.load(std::sync::atomic::Ordering::SeqCst) {
+                                                        send_js(&proxy_sh, "window.__onLaunchState('idle', 'Остановлено')".to_string());
+                                                        break false;
+                                                    }
                                                     let mut err_buf = String::new();
                                                     if let Some(mut se) = child.stderr.take() {
                                                         use std::io::Read;
@@ -2082,7 +2092,9 @@ fn main() -> anyhow::Result<()> {
                                                 break true;
                                             }
                                             thread::sleep(Duration::from_millis(250));
-                                        }
+                                        };
+                                        *pid_sh.lock().unwrap() = None;
+                                        res_tr
                                     }
                                     Err(e) => {
                                         if let Ok(js) = serde_json::to_string(&format!("Ошибка translate: {e}")) {
@@ -2107,7 +2119,8 @@ fn main() -> anyhow::Result<()> {
 
                             match cmd.spawn() {
                                 Ok(mut child) => {
-                                    loop {
+                                    *pid_sh.lock().unwrap() = Some(child.id());
+                                    let res_pc = loop {
                                         if let Ok(raw) = fs::read_to_string(&progress) {
                                             let cols: Vec<&str> = raw.trim().split('\t').collect();
                                             let done: u64 = cols.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -2123,6 +2136,10 @@ fn main() -> anyhow::Result<()> {
                                         }
                                         if let Ok(Some(st)) = child.try_wait() {
                                             if !st.success() {
+                                                if stop_sh.load(std::sync::atomic::Ordering::SeqCst) {
+                                                    send_js(&proxy_sh, "window.__onLaunchState('idle', 'Остановлено')".to_string());
+                                                    break false;
+                                                }
                                                 let code = st.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
                                                 if let Ok(js) = serde_json::to_string(&format!("Precompile завершился с кодом {code}")) {
                                                     send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
@@ -2132,7 +2149,9 @@ fn main() -> anyhow::Result<()> {
                                             break true;
                                         }
                                         thread::sleep(Duration::from_millis(250));
-                                    }
+                                    };
+                                    *pid_sh.lock().unwrap() = None;
+                                    res_pc
                                 }
                                 Err(e) => {
                                     if let Ok(js) = serde_json::to_string(&format!("Ошибка precompile: {e}")) {
@@ -2182,6 +2201,7 @@ fn main() -> anyhow::Result<()> {
                     });
                 }
                 IpcCmd::Stop => {
+                    stop_ipc.store(true, std::sync::atomic::Ordering::SeqCst);
                     if let Some(pid) = *pid_ipc.lock().unwrap() {
                         #[cfg(windows)]
                         {

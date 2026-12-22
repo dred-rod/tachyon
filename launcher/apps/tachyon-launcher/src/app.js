@@ -2568,61 +2568,73 @@ function buildSetupGuideCard() {
     return li;
   };
 
-  const b1 = document.createElement('button');
-  b1.className = S.game_exe_ok ? 'btn-sec' : 'btn-upd-primary';
-  b1.textContent = S.game_exe_ok ? L('Изменить', 'Change') : T('pick');
-  b1.onclick = () => sendIpc({ cmd: 'pick_game_dir' });
-  list.appendChild(makeStep(
-    1,
-    S.game_exe_ok ? 'done' : 'now',
-    T('setupStep1Title'),
-    S.game_exe_ok ? (S.game_dir || T('gameFound')) : T('setupStep1Desc'),
-    [b1]
-  ));
+  if (!S.game_exe_ok) {
+    const b1 = document.createElement('button');
+    b1.className = 'btn-upd-primary';
+    b1.textContent = T('pick');
+    b1.onclick = () => sendIpc({ cmd: 'pick_game_dir' });
+    list.appendChild(makeStep(
+      1,
+      'now',
+      T('setupStep1Title'),
+      T('setupStep1Desc'),
+      [b1]
+    ));
+  }
 
-  const s2Actions = [];
   if (missingRt > 0) {
+    const s2Actions = [];
     const b2 = document.createElement('button');
     b2.className = S.game_exe_ok ? 'btn-upd-primary' : 'btn-sec';
     b2.disabled = !!S.rt_busy;
     b2.textContent = S.rt_busy ? T('downloading') : T('installMissing');
     b2.onclick = () => { S.rt_busy = 'all'; S.rt_err = ''; S.rt_msg = T('downloading'); renderContent(); sendIpc({ cmd: 'install_runtime', id: 'all' }); };
     s2Actions.push(b2);
+
+    const b2Dir = document.createElement('button');
+    b2Dir.className = 'btn-sec';
+    b2Dir.disabled = !!S.rt_busy;
+    b2Dir.textContent = L('Указать папку', 'Add folder');
+    b2Dir.onclick = () => sendIpc({ cmd: 'pick_runtime_dir' });
+    s2Actions.push(b2Dir);
+
+    const b2Show = document.createElement('button');
+    b2Show.className = 'btn-sec';
+    b2Show.textContent = L('Показать', 'Show');
+    b2Show.onclick = () => { S.tab = 'system'; S.sysSubtab = 'runtimes'; renderTabs(); renderContent(); };
+    s2Actions.push(b2Show);
+
+    const s2Desc = S.rt_busy ? (S.rt_msg || T('downloading')) : `${T('setupStep2Desc')} (${verifiedRt}/${totalRt})`;
+    list.appendChild(makeStep(
+      2,
+      S.game_exe_ok ? 'now' : 'later',
+      T('setupStep2Title'),
+      s2Desc,
+      s2Actions
+    ));
   }
-  const b2Show = document.createElement('button');
-  b2Show.className = 'btn-sec';
-  b2Show.textContent = L('Показать', 'Show');
-  b2Show.onclick = () => { S.tab = 'system'; S.sysSubtab = 'runtimes'; renderTabs(); renderContent(); };
-  s2Actions.push(b2Show);
-  const s2Desc = S.rt_busy
-    ? (S.rt_msg || T('downloading'))
-    : (missingRt === 0 ? T('setupStep2Done') : `${T('setupStep2Desc')} (${verifiedRt}/${totalRt})`);
-  list.appendChild(makeStep(
-    2,
-    missingRt === 0 ? 'done' : (S.game_exe_ok ? 'now' : 'later'),
-    T('setupStep2Title'),
-    s2Desc,
-    s2Actions
-  ));
 
-  const b3 = document.createElement('button');
-  b3.className = 'btn-sec';
-  const prepBusy = S.launch_state === 'checking' || S.launch_state === 'running';
-  b3.disabled = !S.game_exe_ok || !S.larp_exe_ok || prepBusy;
-  b3.textContent = prepBusy ? L('Подготовка…', 'Preparing…') : T('prepShaders');
-  b3.onclick = () => sendIpc({ cmd: 'prepare_shaders', play_after: false });
   const s3Done = S.shader_files > 0 || S.shaders_ready;
-  const s3Desc = prepBusy
-    ? (S.prep && S.prep.total > 0 ? `${S.launch_msg} (${S.prep.done}/${S.prep.total})` : S.launch_msg)
-    : (s3Done && S.shader_files > 0 ? `${S.shader_files} ${T('files')} · ${S.shader_mb.toFixed(1)} MB` : T('setupStep3Desc'));
-  list.appendChild(makeStep(
-    3,
-    s3Done ? 'done' : ((S.game_exe_ok && missingRt === 0) ? 'now' : 'later'),
-    T('setupStep3Title'),
-    s3Desc,
-    [b3]
-  ));
+  if (!s3Done) {
+    const b3 = document.createElement('button');
+    b3.className = 'btn-sec';
+    const prepBusy = S.launch_state === 'checking' || S.launch_state === 'running';
+    b3.disabled = !S.game_exe_ok || !S.larp_exe_ok || prepBusy;
+    b3.textContent = prepBusy ? L('Подготовка…', 'Preparing…') : T('prepShaders');
+    b3.onclick = () => sendIpc({ cmd: 'prepare_shaders', play_after: false });
+    const s3Desc = prepBusy
+      ? (S.prep && S.prep.total > 0 ? `${S.launch_msg} (${S.prep.done}/${S.prep.total})` : S.launch_msg)
+      : T('setupStep3Desc');
+    list.appendChild(makeStep(
+      3,
+      (S.game_exe_ok && missingRt === 0) ? 'now' : 'later',
+      T('setupStep3Title'),
+      s3Desc,
+      [b3]
+    ));
+  }
 
+  if (list.children.length === 0) return null;
   guide.append(gHead, list);
   return guide;
 }
@@ -2632,7 +2644,8 @@ function renderContent() {
   root.innerHTML = '';
 
   if (S.tab === 'settings') {
-    if (!isSystemReady()) root.appendChild(buildSetupGuideCard());
+    const setupCard = buildSetupGuideCard();
+    if (setupCard) root.appendChild(setupCard);
     const top = document.createElement('div');
     top.className = 'quick-row';
     top.style.justifyContent = 'space-between';
@@ -3094,7 +3107,8 @@ function renderContent() {
       head.append(left, recheckBtn);
       root.appendChild(head);
 
-      if (!allReady) root.appendChild(buildSetupGuideCard());
+      const setupCard = buildSetupGuideCard();
+      if (setupCard) root.appendChild(setupCard);
 
       const hw = document.createElement('div');
       hw.className = 'hw-strip';
@@ -3968,6 +3982,9 @@ window.__onLaunchState = (state, msg) => {
   const changed = S.launch_state !== state || S.launch_msg !== msg;
   if ((state === 'checking' || state === 'running') && S.launch_state !== 'checking' && S.launch_state !== 'running') {
     S.launch_started = Date.now();
+  }
+  if (state === 'idle' || state === 'error') {
+    S.prep = null;
   }
   S.launch_state = state;
   S.launch_msg = msg;

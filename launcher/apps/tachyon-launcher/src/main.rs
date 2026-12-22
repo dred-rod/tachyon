@@ -899,8 +899,6 @@ fn apply_console_profile(root: &Path, console: &str) {
         for (k, v) in PS5_PRO_DETAIL {
             let _ = write_option(&game_settings_path, k, v);
         }
-        let _ = write_option(&opts_path, "resolution", "2560x1440");
-        let _ = write_option(&game_settings_path, "resolution", "2560x1440");
         let _ = write_option(&opts_path, "upscaler_mode", "quality");
         let _ = write_option(&game_settings_path, "upscaler_mode", "quality");
         let _ = write_option(&game_settings_path, "rr_mode", "balanced");

@@ -843,8 +843,9 @@ pub(crate) const MENU_VARS: [(&str, &str, fn(&str) -> Option<&'static str>); 16]
     }),
     ("fg_backend", "LARP_FG_BACKEND", |v| (v == "streamline").then_some("streamline")),
     ("perf_overlay", "LARP_PERF_OVERLAY", |v| match v {
-        "mini" => Some("mini"),
+        "mini" | "small" => Some("mini"),
         "1" | "medium" => Some("medium"),
+        "full" | "large" | "2" => Some("full"),
         _ => None,
     }),
     ("advisor", "LARP_NO_ADVISOR", |v| (v == "0").then_some("1")),

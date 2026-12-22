@@ -344,7 +344,9 @@ pub fn toggle() {
     // Under the sampler's lock, so that a panel being made as it is hidden
     // is not shown after.
     let _sampler = sampler::lock();
-    let now = Size::of(TOGGLES.fetch_add(1, Ordering::AcqRel).wrapping_add(1));
+    let prev = TOGGLES.fetch_add(1, Ordering::AcqRel);
+    let now = Size::of(prev.wrapping_add(1));
+    tracing::info!(from = ?Size::of(prev), to = ?now, "perf overlay: F9 toggle");
     if now == Size::Off {
         super::hide_corner();
     }

@@ -926,8 +926,13 @@ pub(crate) const MENU_VARS: [(&str, &str, fn(&str) -> Option<&'static str>); 16]
     }),
 ];
 
-const SHEET_VARS: [(&str, &str, fn(&str) -> Option<&'static str>); 2] = [
+const SHEET_VARS: [(&str, &str, fn(&str) -> Option<&'static str>); 3] = [
     ("hdr", "LARP_HDR", |v| (v == "1").then_some("1")),
+    ("rt_experimental", "LARP_RT_EXPERIMENTAL", |v| match v {
+        "on" | "1" => Some("on"),
+        "off" | "0" => Some("off"),
+        _ => None,
+    }),
     ("rt_ultra", "LARP_RT_ULTRA", |v| match v {
         "crisp" => Some("crisp"),
         "max" => Some("max"),
@@ -1011,7 +1016,7 @@ mod menu_choice_tests {
         assert!(!menu_sets("perf_overlay", false, true), "a saved size never reaches a bench run");
         assert!(!menu_sets("perf_overlay", true, true), "an explicit LARP_PERF_OVERLAY stays as the recipe set it");
         assert!(!menu_sets("perf_overlay", true, false));
-        for key in ["hdr", "rt_ultra"] {
+        for key in ["hdr", "rt_experimental", "rt_ultra"] {
             assert!(menu_sets(key, false, false));
             assert!(!menu_sets(key, false, true));
             assert!(!menu_sets(key, true, true));

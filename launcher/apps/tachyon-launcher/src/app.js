@@ -3247,7 +3247,20 @@ function renderFooterBar() {
     btn.style.background = '';
     btn.style.color = '';
     btn.style.boxShadow = '';
-    btn.onclick = () => running ? sendIpc({ cmd: 'stop' }) : sendIpc({ cmd: 'play', profile: detectActivePreset() });
+    btn.onclick = () => {
+      if (running) {
+        if (supBtn) {
+          supBtn.classList.remove('pulse');
+          void supBtn.offsetWidth;
+          supBtn.classList.add('pulse');
+          clearTimeout(supBtn._pulseTimer);
+          supBtn._pulseTimer = setTimeout(() => supBtn.classList.remove('pulse'), 1500);
+        }
+        sendIpc({ cmd: 'stop' });
+      } else {
+        sendIpc({ cmd: 'play', profile: detectActivePreset() });
+      }
+    };
   }
   if (more) {
     more.title = T('subAdvanced');

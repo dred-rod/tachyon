@@ -3444,7 +3444,7 @@ function renderContent() {
     const rtDirs = (S.options.runtime_dirs || '').split(';').map(s => s.trim()).filter(Boolean);
     const rtDirsTitle = document.createElement('div');
     rtDirsTitle.className = 'path-name';
-    rtDirsTitle.textContent = L('Папки с компонентами (подстановка без дублирования)', 'Local component folders (linked without duplicating)');
+    rtDirsTitle.textContent = L('Папки с компонентами', 'Local component folders');
     const rtDirsList = document.createElement('div');
     rtDirsList.className = 'quick-row';
     rtDirsList.style.marginTop = '4px';

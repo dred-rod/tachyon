@@ -931,6 +931,7 @@ const SHEET_VARS: [(&str, &str, fn(&str) -> Option<&'static str>); 2] = [
     ("rt_ultra", "LARP_RT_ULTRA", |v| match v {
         "crisp" => Some("crisp"),
         "max" => Some("max"),
+        "raw" | "rr" => Some("raw"),
         "auto" => Some("auto"),
         _ => None,
     }),

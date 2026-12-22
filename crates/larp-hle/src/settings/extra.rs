@@ -295,7 +295,6 @@ pub(super) const STARTS: &[Start] = &[
             ("crisp", "Crisp"),
             ("max", "Max"),
             ("raw", "Raw"),
-            ("rr", "DLSS RR"),
         ],
         first: Some("LARP_RT_ULTRA"),
     },

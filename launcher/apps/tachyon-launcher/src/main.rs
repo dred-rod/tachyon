@@ -1099,6 +1099,7 @@ fn apply_overlay_env(root: &Path, cmd: &mut Command) {
         ("panel_offset_x", "LARP_PANEL_OFFSET_X"),
         ("panel_offset_y", "LARP_PANEL_OFFSET_Y"),
         ("frame_warp_reach", "LARP_FRAME_WARP_MAX_DEG"),
+        ("rt_ultra", "LARP_RT_ULTRA"),
     ] {
         if let Some(v) = opts.get(k).filter(|s| !s.is_empty()) {
             cmd.env(env_name, v);

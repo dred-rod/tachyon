@@ -170,61 +170,21 @@ fn normalize_github_repo(raw: &str) -> Option<String> {
     Some(format!("{owner}/{repo}"))
 }
 
-fn check_updates(root: &Path) -> UpdateCheckResult {
-    let current = env!("CARGO_PKG_VERSION").to_string();
-    let opts = read_options(&root.join("options.ini"));
-    let repo_raw = opts
-        .get("update_repo")
-        .map(String::as_str)
-        .or_else(|| option_env!("TACHYON_UPDATE_REPO"))
-        .unwrap_or("");
-    let Some(repo) = normalize_github_repo(repo_raw) else {
-        return UpdateCheckResult {
-            status: "unconfigured",
-            current,
-            latest: None,
-            url: None,
-            download_url: None,
-            asset_name: None,
-            notes: None,
-            error: None,
-        };
-    };
-    let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(6))
-        .build();
+fn fetch_latest_release(
+    agent: &ureq::Agent,
+    api_url: &str,
+    current: &str,
+) -> Result<Option<UpdateCheckResult>, String> {
     let resp = agent
-        .get(&api_url)
-        .set("Accept", "application/vnd.github+json")
+        .get(api_url)
+        .set("Accept", "application/json")
         .set("User-Agent", &format!("tachyon-launcher/{current}"))
         .call();
     match resp {
         Ok(r) => {
-            let Ok(body) = r.into_string() else {
-                return UpdateCheckResult {
-                    status: "error",
-                    current,
-                    latest: None,
-                    url: None,
-                    download_url: None,
-                    asset_name: None,
-                    notes: None,
-                    error: Some("Failed to read response".to_string()),
-                };
-            };
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) else {
-                return UpdateCheckResult {
-                    status: "error",
-                    current,
-                    latest: None,
-                    url: None,
-                    download_url: None,
-                    asset_name: None,
-                    notes: None,
-                    error: Some("Invalid JSON response".to_string()),
-                };
-            };
+            let body = r.into_string().map_err(|_| "Failed to read response".to_string())?;
+            let v = serde_json::from_str::<serde_json::Value>(&body)
+                .map_err(|_| "Invalid JSON response".to_string())?;
             let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").trim();
             let html_url = v.get("html_url").and_then(|x| x.as_str()).map(str::to_string);
             let notes = v.get("body").and_then(|x| x.as_str()).map(str::to_string);
@@ -253,32 +213,76 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
                 .and_then(|n| n.as_str())
                 .map(str::to_string);
             let latest_clean = tag.trim_start_matches(['v', 'V']).to_string();
-            let is_newer = match (parse_semver(&current), parse_semver(tag)) {
+            let is_newer = match (parse_semver(current), parse_semver(tag)) {
                 (Some(c), Some(l)) => l > c,
                 _ => !latest_clean.is_empty() && latest_clean != current,
             };
-            UpdateCheckResult {
+            Ok(Some(UpdateCheckResult {
                 status: if is_newer { "available" } else { "up_to_date" },
-                current,
+                current: current.to_string(),
                 latest: if latest_clean.is_empty() { None } else { Some(latest_clean) },
                 url: html_url,
                 download_url,
                 asset_name,
                 notes,
                 error: None,
-            }
+            }))
         }
-        Err(ureq::Error::Status(404, _)) => UpdateCheckResult {
-            status: "up_to_date",
+        Err(ureq::Error::Status(404, _)) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn check_updates(root: &Path) -> UpdateCheckResult {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let opts = read_options(&root.join("options.ini"));
+    let repo_raw = opts
+        .get("update_repo")
+        .map(String::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| option_env!("TACHYON_UPDATE_REPO"))
+        .unwrap_or("dred-rod/tachyon");
+    let Some(repo) = normalize_github_repo(repo_raw) else {
+        return UpdateCheckResult {
+            status: "unconfigured",
             current,
             latest: None,
-            url: Some(format!("https://github.com/{repo}/releases")),
+            url: None,
             download_url: None,
             asset_name: None,
             notes: None,
             error: None,
-        },
-        Err(e) => UpdateCheckResult {
+        };
+    };
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(6))
+        .build();
+    let endpoints = [
+        format!("https://git.gtahub.st/api/v1/repos/{repo}/releases/latest"),
+        format!("https://api.github.com/repos/{repo}/releases/latest"),
+    ];
+    let mut last_err: Option<String> = None;
+    let mut saw_404 = false;
+    for api_url in &endpoints {
+        match fetch_latest_release(&agent, api_url, &current) {
+            Ok(Some(res)) => return res,
+            Ok(None) => saw_404 = true,
+            Err(e) => last_err = Some(e),
+        }
+    }
+    if saw_404 {
+        UpdateCheckResult {
+            status: "up_to_date",
+            current,
+            latest: None,
+            url: Some(format!("https://git.gtahub.st/{repo}/releases")),
+            download_url: None,
+            asset_name: None,
+            notes: None,
+            error: None,
+        }
+    } else {
+        UpdateCheckResult {
             status: "error",
             current,
             latest: None,
@@ -286,8 +290,8 @@ fn check_updates(root: &Path) -> UpdateCheckResult {
             download_url: None,
             asset_name: None,
             notes: None,
-            error: Some(e.to_string()),
-        },
+            error: last_err,
+        }
     }
 }
 

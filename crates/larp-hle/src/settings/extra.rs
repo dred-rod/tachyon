@@ -275,6 +275,25 @@ pub(super) const STARTS: &[Start] = &[
         first: None,
     },
     Start {
+        key: "rt_experimental",
+        store: Store::Menu,
+        values: OFF_ON,
+        first: Some("LARP_RT_EXPERIMENTAL"),
+    },
+    Start {
+        key: "rt_ultra",
+        store: Store::Menu,
+        values: &[
+            ("off", "menu.choice.off"),
+            ("auto", "menu.value.auto"),
+            ("crisp", "Crisp"),
+            ("max", "Max"),
+            ("raw", "Raw"),
+            ("rr", "DLSS RR"),
+        ],
+        first: Some("LARP_RT_ULTRA"),
+    },
+    Start {
         key: "graphics_preset",
         store: Store::Menu,
         values: &[

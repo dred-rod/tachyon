@@ -102,6 +102,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
             ("Smoothness and response", &["frame_generation", "frame_generator", "reflex", "frame_warp", "frame_warp_reach", "frame_warp_with_fg", "frame_pacing"]),
             ("Detail", &["texture_detail", "draw_scale", "crowd_density", "traffic_density", "population_hotkey"]),
             ("Effects", &["motion_blur", "+depth_of_field", "color_filter", "vignette", "aim_vignette", "dark_edges", "heat_haze", "rain_fix"]),
+            ("Ray tracing", &["+rt_experimental", "+rt_ultra"]),
             ("Experimental", &["neural_rendering", "neural_rendering_scale", "neural_rendering_passes", "neural_rendering_style", "neural_rendering_strength", "neural_rendering_detail", "neural_rendering_local_tone", "neural_rendering_skin_detail", "neural_rendering_auto_mask", "neural_rendering_preset"]),
         ],
     ),
@@ -283,6 +284,7 @@ fn tr_label(key: &str) -> &str {
         "Smoothness and response" if ru => "Плавность и отклик",
         "Detail" => t("look.section.detail"),
         "Effects" if ru => "Эффекты",
+        "Ray tracing" if ru => "Трассировка лучей",
         "Experimental" if ru => "Экспериментально",
         "Mouse" => t("look.section.mouse"),
         "Keyboard" if ru => "Клавиатура",
@@ -849,6 +851,10 @@ fn view(s: &State) -> View {
                         "panel_opacity" => "Прозрачность статистики (F9)",
                         "panel_offset_x" => "Отступ статистики (X)",
                         "panel_offset_y" => "Отступ статистики (Y)",
+                        "rt_experimental" if larp_core::i18n::language().starts_with("ru") => "Экспериментальный RT",
+                        "rt_experimental" => "Experimental RT",
+                        "rt_ultra" if larp_core::i18n::language().starts_with("ru") => "Трассировка лучей (RT Ultra)",
+                        "rt_ultra" => "Ray Tracing (RT Ultra)",
                         _ => larp_core::i18n::lookup(&label_key)
                             .unwrap_or_else(|| match o.key {
                                 "depth_of_field" => "Depth of field",

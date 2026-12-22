@@ -46,7 +46,7 @@ impl Face {
     fn font(self) -> &'static FontRef<'static> {
         static FONTS: LazyLock<[FontRef<'static>; 6]> = LazyLock::new(|| {
             let win_paths = [
-                r"C:\Windows\Fonts\segoeui.ttf",
+                r"C:\Windows\Fonts\SegUIVar.ttf",
                 r"C:\Windows\Fonts\seguisb.ttf",
                 r"C:\Windows\Fonts\segoeuib.ttf",
                 r"C:\Windows\Fonts\seguibl.ttf",

@@ -191,7 +191,11 @@ pub struct Stepper<'a> {
 
 pub fn stepper(canvas: &mut Canvas, theme: &Theme, rect: Rect, stepper: &Stepper) {
     let parts = stepper_parts(rect);
-    let bg = if stepper.selected { theme.panel } else { theme.surface };
+    let bg = if stepper.selected {
+        theme.bg.mix(theme.panel, 0.75)
+    } else {
+        theme.bg.mix(theme.panel, 0.45)
+    };
     canvas.rounded(rect, CONTROL_RADIUS, bg);
     canvas.outline(rect, CONTROL_RADIUS, BORDER, theme.line_strong);
     for (part, enabled, direction) in [(parts.previous, stepper.previous, -1), (parts.next, stepper.next, 1)] {
@@ -214,24 +218,8 @@ pub fn stepper(canvas: &mut Canvas, theme: &Theme, rect: Rect, stepper: &Stepper
         canvas.clipped(part, |canvas| canvas.line(&points, 2.2 * CHEVRON_SCALE, colour));
     }
 
-    let (index, count) = stepper.pips;
-    let pips = (1..=PIP_LIMIT).contains(&count);
-    let mut label = parts.value;
-    // The two line boxes are 27 and 33 units high in the 34-unit control.
-    label.height = (label.height - if pips { 7.0 } else { 1.0 }).max(0.0);
-    centered(canvas, label, stepper.value, STEP_STYLE, theme.fg);
-    if pips {
-        let pitch = PIP_WIDTH + PIP_GAP;
-        let start = rect.center().x - (count as f32 * pitch - PIP_GAP) / 2.0;
-        let y = rect.bottom() - PIP_BOTTOM - PIP_HEIGHT;
-        canvas.clipped(parts.value, |canvas| {
-            for i in 0..count {
-                let pip = Rect::new(start + i as f32 * pitch, y, PIP_WIDTH, PIP_HEIGHT);
-                let colour = if i == index { theme.accent } else { theme.line_strong };
-                canvas.rounded(pip, PIP_HEIGHT / 2.0, colour);
-            }
-        });
-    }
+    let _ = stepper.pips;
+    centered(canvas, parts.value, stepper.value, STEP_STYLE, theme.fg);
 }
 
 const SWITCH_INSET: f32 = 3.0;

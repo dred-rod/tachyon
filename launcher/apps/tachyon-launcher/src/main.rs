@@ -980,6 +980,8 @@ fn main() -> anyhow::Result<()> {
                                     | "panel_scale"
                                     | "panel_offset_x"
                                     | "panel_offset_y"
+                                    | "rt_experimental"
+                                    | "rt_ultra"
                             ) {
                                 let _ = write_option(&pdir.join("menu_style.ini"), &key, &value);
                             } else if key == "perf_overlay" {
@@ -1564,6 +1566,8 @@ fn main() -> anyhow::Result<()> {
                                             | "panel_scale"
                                             | "panel_offset_x"
                                             | "panel_offset_y"
+                                            | "rt_experimental"
+                                            | "rt_ultra"
                                     ) {
                                         let _ = write_option(&opts_path, k, v);
                                     }

@@ -427,6 +427,60 @@ fn wanted_now() -> u8 {
     if wanted == Mode::Off as u8 && (crate::slfg::live() || (crate::dlssfg::skodar_asked() && crate::skodar::ready())) && crate::dlssfg::asked_count() != 0 { Mode::On as u8 } else { wanted }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SlSleep {
+    /// Call `slReflexSleep` normally on native RTX 40/50 DLSS-G (and whenever
+    /// DLSS-G is off), and skip `slReflexSleep` while a non-native DLSS-G
+    /// unlocker (MFG Unlocker or DLSS INT8 FG proxy) owns presentation. Keeps
+    /// `slReflexSetOptions` and every Reflex frame marker in all cases.
+    Auto,
+    Always,
+    Off,
+}
+
+fn parse_sl_sleep(value: &str) -> SlSleep {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "" | "auto" => SlSleep::Auto,
+        "1" | "on" | "true" | "always" => SlSleep::Always,
+        "0" | "off" | "false" => SlSleep::Off,
+        _ => {
+            tracing::warn!(value, "Invalid LARP_SL_REFLEX_SLEEP, using auto");
+            SlSleep::Auto
+        }
+    }
+}
+
+const fn should_sl_sleep(policy: SlSleep, dlss_fg_running: bool, dlss_fg_unlocker: bool) -> bool {
+    match policy {
+        SlSleep::Auto => !(dlss_fg_running && dlss_fg_unlocker),
+        SlSleep::Always => true,
+        SlSleep::Off => false,
+    }
+}
+
+fn sl_sleep_policy() -> SlSleep {
+    static POLICY: OnceLock<SlSleep> = OnceLock::new();
+    *POLICY.get_or_init(|| {
+        let policy = parse_sl_sleep(&std::env::var("LARP_SL_REFLEX_SLEEP").unwrap_or_default());
+        match policy {
+            SlSleep::Auto => {}
+            SlSleep::Always => {
+                tracing::info!("LARP_SL_REFLEX_SLEEP=1 forces slReflexSleep even while a non-native DLSS-G unlocker is active");
+            }
+            SlSleep::Off => {
+                tracing::info!("LARP_SL_REFLEX_SLEEP=0 disables slReflexSleep through Streamline, keeping frame markers");
+            }
+        }
+        policy
+    })
+}
+
+fn sl_sleep_now() -> bool {
+    let dlss_fg_running = crate::slfg::live() && crate::dlssfg::asked_count() != 0;
+    let dlss_fg_unlocker = crate::mfg::external_loaded() || crate::mfg::winmm_proxy_loaded();
+    should_sl_sleep(sl_sleep_policy(), dlss_fg_running, dlss_fg_unlocker)
+}
+
 fn api() -> Option<&'static Api> {
     if crate::pacing::active() {
         return applied_api();
@@ -1021,8 +1075,11 @@ fn sleep_before_tick(api: &Api, frame: u64) -> Option<u64> {
     let status = if api.streamline {
         if backend == BACKEND_SKODAR {
             crate::skodar::reflex_sleep(frame)
-        } else {
+        } else if sl_sleep_now() {
             crate::slfg::reflex_sleep(frame)
+        } else {
+            arm_after_sleep(paced, None);
+            return None;
         }
     } else {
         // SAFETY: the host device.

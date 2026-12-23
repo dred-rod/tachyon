@@ -65,6 +65,7 @@ const SOURCES: &[&str] = &[
     "spill.rs",
     "structure.rs",
     "tile_alloc.rs",
+    "wide_tiles.rs",
 ];
 
 const SCOPED_SOURCES: &[&str] = &[
@@ -109,6 +110,7 @@ const DATA_SOURCES: &[&str] = &[
     "emit/by_hash/stripped_gone.rs",
     "emit/by_hash/tiled_shadow_pairs.rs",
     "emit/by_hash/whole.rs",
+    "emit/by_hash/wide_tiles.rs",
     "emit/sites/table.rs",
     "emit/sites/table/002e93a6cc2aa355.rs",
     "emit/sites/table/02737aba304c298a.rs",

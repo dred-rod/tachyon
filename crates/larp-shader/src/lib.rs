@@ -19,6 +19,7 @@ pub mod resource;
 pub mod spill;
 pub mod structure;
 mod tile_alloc;
+pub mod wide_tiles;
 
 pub use dxbc::{Container, FourCC, Part};
 pub use dxil::{DxilProgram, ShaderKind, XboxExtras};

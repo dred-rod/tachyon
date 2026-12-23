@@ -4739,12 +4739,14 @@ fn parse_opt_out(value: Option<&str>) -> bool {
 }
 
 /// Force `PREFER_FAST_BUILD` (clearing `PREFER_FAST_TRACE`) on top-level
-/// acceleration structures (`LARP_RT_FAST_BUILD_TLAS`, default ON; `0` disables):
+/// acceleration structures (`LARP_RT_FAST_BUILD_TLAS`, default OFF; `1` enables):
 /// applied in [`traversal_flags`] so `prebuild` and `build` agree on TLAS and scratch sizes.
 fn fast_build_tlas() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = parse_opt_out(std::env::var("LARP_RT_FAST_BUILD_TLAS").ok().as_deref());
+        let on = std::env::var("LARP_RT_FAST_BUILD_TLAS")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"));
         if on {
             tracing::info!("ray tracing: TLAS PREFER_FAST_BUILD enabled (LARP_RT_FAST_BUILD_TLAS=0 to disable)");
         }

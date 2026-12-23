@@ -522,8 +522,11 @@ pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
         if let Some(t) = cpu.busiest_thread.filter(|v| v.is_finite()) {
             parts.push(format!("core {t:.0}%"));
         }
-        parts.push(format!("PC {:.0}%", cpu.pc));
-        let line_x = left(&mut c, left_x, 239.0, &parts.join(" · "), tiny, MUTED);
+        let mut line_x = if parts.is_empty() {
+            left_x
+        } else {
+            left(&mut c, left_x, 239.0, &parts.join(" · "), tiny, MUTED)
+        };
         if let Some(temp) = full.cpu_temp_c {
             let temp_col = if temp >= 88 {
                 Rgb::hex(0xff453a)
@@ -532,8 +535,10 @@ pub(super) fn lumen_full(view: &PerfView, scale: f32, opacity: u32) -> Picture {
             } else {
                 BLUE.mix(WHITE, 0.3)
             };
-            left(&mut c, line_x, 239.0, &format!(" · {temp} °C"), tiny, temp_col);
+            let prefix = if parts.is_empty() { "" } else { " · " };
+            line_x = left(&mut c, line_x, 239.0, &format!("{prefix}{temp} °C"), tiny, temp_col);
         }
+        let _ = line_x;
     }
 
     // RAM: the process's private bytes against the PC's total.

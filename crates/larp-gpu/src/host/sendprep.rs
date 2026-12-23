@@ -22,9 +22,9 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use crate::object::This;
 
-/// Number of target groups for a large submission (2 groups -> single cut at 50%
+/// Number of target groups for a large submission (3 groups -> cuts at 1/3 and 2/3
 /// weight, balancing CPU/GPU overlap against per-group pre-submission overhead).
-const PARTS: usize = 2;
+const PARTS: usize = 3;
 /// Minimum total submission weight before splitting is worthwhile (lowered from 96
 /// to 16 so medium submissions overlap CPU recording with GPU execution and cut
 /// `between lists: a submission not yet sent` idle gaps).
@@ -286,7 +286,7 @@ fn plan_bounds_counted(sums: &[Summary], record_stats: bool) -> Vec<usize> {
     if total < MIN_WEIGHT {
         return vec![0, n];
     }
-    let targets: [u64; PARTS - 1] = [total >> 1];
+    let targets: [u64; PARTS - 1] = [total / 3, (total * 2) / 3];
     let mut bounds = vec![0];
     let mut t = 0;
     let mut weight = 0u64;
@@ -508,7 +508,7 @@ mod tests {
             .map(|_| Summary { weight: 20, ..Default::default() })
             .collect();
         let bounds = plan_bounds(&sums);
-        assert_eq!(bounds, vec![0, 4, 8]);
+        assert_eq!(bounds, vec![0, 3, 6, 8]);
     }
 
     #[test]
@@ -559,7 +559,7 @@ mod tests {
         let mut s = mk(4);
         s[0].refreshed_shadows.push(0xAAA);
         s[3].refreshed_shadows.push(0xBBB);
-        assert_eq!(plan_bounds(&s), vec![0, 2, 4]);
+        assert_eq!(plan_bounds(&s), vec![0, 2, 3, 4]);
 
         // Suffix title write overlapping prefix read page blocks split.
         let mut s = mk(4);
@@ -600,7 +600,7 @@ mod tests {
         let before_cuts = snap(S_CUTS_TAKEN);
         let before_splits = snap(S_SPLIT_SUBMISSIONS);
         let ok: Vec<Summary> = (0..4).map(|_| Summary { weight: 32, ..Default::default() }).collect();
-        assert_eq!(plan_bounds_counted(&ok, true), vec![0, 2, 4]);
+        assert_eq!(plan_bounds_counted(&ok, true), vec![0, 2, 3, 4]);
         assert!(snap(S_CUTS_TAKEN) >= before_cuts + 1);
         assert!(snap(S_SPLIT_SUBMISSIONS) >= before_splits + 1);
 

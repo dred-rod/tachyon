@@ -215,19 +215,20 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     (
         "Display",
         &[
-            ("Screen", &["+display_mode", "resolution", "frame_rate"]),
-            ("Brightness and HDR", &["gamma", "hdr", "hdr_peak_brightness", "hdr_brightness", "hdr_black_level", "hdr_paper_white"]),
-            ("Camera", &["first_person", "first_person_fov"]),
+            ("Screen", &["+display_mode", "resolution", "+monitor", "frame_rate", "+vsync", "+no_tearing", "hud_placement", "hud_scale"]),
+            ("Brightness and HDR", &["gamma", "exposure", "hdr", "+hdr_auto", "hdr_paper_white", "hdr_game_nits", "hdr_peak_nits", "+hdr_tonemap", "+hdr_max_nits"]),
+            ("Camera", &["first_person"]),
         ],
     ),
     (
         "Graphics",
         &[
-            ("Image quality", &["upscaler", "upscaler_mode", "ray_reconstruction", "upscaler_sharpener", "upscaler_sharpening"]),
-            ("Smoothness and response", &["frame_generation", "frame_generator", "reflex", "frame_pacing"]),
-            ("Frame Warp (Experimental)", &["frame_warp", "frame_warp_reach"]),
-            ("Detail", &["texture_detail", "lod_scale", "crowd_density", "traffic_density"]),
-            ("Effects", &["motion_blur", "+depth_of_field", "color_filter", "vignette", "aim_vignette", "dark_edges", "heat_haze", "rain_fix"]),
+            ("Image quality", &["upscaler", "upscaler_mode", "ray_reconstruction", "rr_mode", "rr_preset", "upscaler_sharpener", "upscaler_sharpening", "texture_bias", "+dlss_preset"]),
+            ("Smoothness and response", &["frame_generation", "frame_generator", "+mfg_unlocker", "+xess_fg", "reflex", "frame_pacing"]),
+            ("Frame Warp (Experimental)", &["frame_warp", "frame_warp_with_fg", "frame_warp_reach"]),
+            ("Shadows", &["+tiled_shadows", "+hair_tile_shadows"]),
+            ("Detail", &["texture_detail", "+aniso_16", "lod_scale", "imposter_quality", "reflection_quality", "crowd_density", "traffic_density"]),
+            ("Effects", &["motion_blur", "+depth_of_field", "vignette", "aim_vignette"]),
             ("Ray tracing", &["+rt_experimental", "+rt_ultra"]),
             ("Experimental", &["neural_rendering", "neural_rendering_scale", "neural_rendering_passes", "neural_rendering_style", "neural_rendering_strength", "neural_rendering_detail", "neural_rendering_local_tone", "neural_rendering_skin_detail", "neural_rendering_auto_mask", "neural_rendering_preset"]),
         ],
@@ -394,7 +395,7 @@ fn tabs(s: &State) -> Vec<Tab> {
                                     .filter(|&o| s.opts[o].def.page == Page::Picture)
                                     .map(Item::RayReconstruction);
                             }
-                            let o = find(k).filter(|&o| s.opts[o].def.page == Page::Picture)?;
+                            let o = find(k).filter(|&o| s.opts[o].def.page == Page::Picture || matches!(k, "lod_scale" | "imposter_quality" | "reflection_quality"))?;
                             placed[o] = true;
                             Some(Item::Opt(o))
                         })
@@ -405,7 +406,7 @@ fn tabs(s: &State) -> Vec<Tab> {
         .collect();
     let mut untested: Vec<Vec<Item>> = vec![Vec::new(); UNTESTED_TABS.len()];
     for (o, opt) in s.opts.iter().enumerate() {
-        if opt.def.page == Page::Untested {
+        if opt.def.page == Page::Untested && !placed[o] {
             untested[untested_tab(opt.def.key)].push(Item::Opt(o));
         }
     }
@@ -476,6 +477,9 @@ fn tr_label(key: &str) -> &str {
 /// How many values a row has and the index of the one it has, in the order
 /// the help lists them; none for a row whose value is not chosen here.
 fn default_choice_idx(opt: &super::Opt) -> Option<usize> {
+    if opt.def.key == "resolution" {
+        return None;
+    }
     if let Some(ours) = opt.def.target.layer_default() {
         if let Some(idx) = opt.def.choices.iter().position(|c| c.text.eq_ignore_ascii_case(ours)) {
             return Some(idx);
@@ -1136,26 +1140,13 @@ fn view(s: &State) -> View {
                     let values: Vec<String> = o.values.iter().map(|v| super::extra::name(v.1).to_owned()).collect();
                     let off_on = o.values.len() == 2 && o.values.iter().all(|v| v.1.starts_with("menu.choice.o"));
                     let label_key = format!("look.start.{}.label", o.key);
-                    let label = match o.key {
-                        "panel_scale" => "Размер статистики (F9)",
-                        "menu_scale" => "Размер меню (F10)",
-                        "panel_opacity" => "Прозрачность статистики (F9)",
-                        "panel_offset_x" => "Отступ статистики (X)",
-                        "panel_offset_y" => "Отступ статистики (Y)",
-                        "hide_pipeline_banner" if larp_core::i18n::language().starts_with("ru") => "Скрывать индикатор шейдеров",
-                        "hide_pipeline_banner" => "Hide shader progress",
-                        "rt_experimental" if larp_core::i18n::language().starts_with("ru") => "Экспериментальный RT",
-                        "rt_experimental" => "Experimental RT",
-                        "rt_ultra" if larp_core::i18n::language().starts_with("ru") => "Трассировка лучей (RT Ultra)",
-                        "rt_ultra" => "Ray Tracing (RT Ultra)",
-                        _ => larp_core::i18n::lookup(&label_key)
-                            .unwrap_or_else(|| match o.key {
-                                "depth_of_field" => "Depth of field",
-                                "mixed_input" => "Mixed input",
-                                _ => t(&label_key),
-                            }),
-                    }
-                    .to_owned();
+                    let label = larp_core::i18n::lookup(&label_key)
+                        .unwrap_or_else(|| match o.key {
+                            "depth_of_field" => "Depth of field",
+                            "mixed_input" => "Mixed input",
+                            _ => t(&label_key),
+                        })
+                        .to_owned();
                     let is_slider = matches!(o.key, "panel_scale" | "menu_scale" | "menu_opacity" | "panel_opacity" | "panel_offset_x" | "panel_offset_y");
                     let control = if off_on {
                         Control::Switch(matches!(o.values[at].0, "1" | "on"))
@@ -1235,12 +1226,8 @@ fn view(s: &State) -> View {
                             } else {
                                 Control::Choice
                             };
-                            let ru = larp_core::i18n::language().starts_with("ru");
                             let label = match opt.def.key {
                                 "frame_warp" => "Reflex 2 Frame Warp".to_owned(),
-                                "frame_warp_reach" if ru => "Угол Frame Warp".to_owned(),
-                                "upscaler_sharpener" if ru => "Метод резкости".to_owned(),
-                                "upscaler_sharpening" if ru => "Сила резкости".to_owned(),
                                 _ => label,
                             };
                             let pending = opt.wanted != opt.running && matches!(opt.when(s.live), When::Start(_));
@@ -1404,7 +1391,17 @@ fn view(s: &State) -> View {
             (
                 label,
                 about,
-                o.values.iter().enumerate().map(|(j, v)| (super::extra::name(v.1).to_owned(), j == at)).collect(),
+                o.values
+                    .iter()
+                    .enumerate()
+                    .map(|(j, v)| {
+                        let mut name = super::extra::name(v.1).to_owned();
+                        if j == 0 {
+                            name.push_str("\x00default");
+                        }
+                        (name, j == at)
+                    })
+                    .collect(),
                 notes,
             )
         }
@@ -1455,7 +1452,9 @@ fn view(s: &State) -> View {
                     options.push((text, selected));
                 }
             } else {
-                options.push((with_size(s, opt, None, default_text), shown_wanted.is_none()));
+                let mut first = with_size(s, opt, None, default_text);
+                first.push_str("\x00default");
+                options.push((first, shown_wanted.is_none()));
                 options.extend((0..choice_len).map(|i| (with_size(s, opt, Some(i), opt.display_text(Some(i))), shown_wanted == Some(i))));
             }
             let mut notes = Vec::new();
@@ -1574,11 +1573,17 @@ fn unused(s: &State, opt: &super::Opt) -> bool {
 /// The render size of a value of the render scale or of the upscaler's mode,
 /// after its name: "2/3 · 1280 × 720".
 fn with_size(s: &State, opt: &super::Opt, pick: Option<usize>, text: String) -> String {
+    let text = if pick.is_none() && text.contains("the launcher") {
+        larp_core::i18n::text("menu.value.default").to_owned()
+    } else {
+        text
+    };
     let text = match opt.def.key {
         "upscaler" => match text.as_str() {
             "dlss" => "DLSS".to_owned(),
             "fsr" => "FSR".to_owned(),
             "xess" => "XeSS".to_owned(),
+            "dittosr" => "DittoSR".to_owned(),
             "off" if larp_core::i18n::language().starts_with("ru") => "TAAU / Выкл".to_owned(),
             _ => text,
         },
@@ -1625,6 +1630,7 @@ pub(super) fn show(s: &State) -> bool {
     if s.opts.is_empty() {
         return false;
     }
+    sync_menu_scale_pct(s);
     let v = view(s);
     larp_gpu::overlay::show_painted(Arc::new(move |w, h| paint_overlay(&v, w, h)));
     true
@@ -1670,12 +1676,12 @@ fn build_settings_view(v: &View) -> larp_overlay::SettingsView {
                 };
                 let tag = if *pending {
                     Some(Tag {
-                        text: "Next start".into(),
+                        text: t("look.tag.next_start").into(),
                         warn: false,
                     })
                 } else if *dim {
                     Some(Tag {
-                        text: "Locked".into(),
+                        text: t("look.tag.locked").into(),
                         warn: true,
                     })
                 } else {
@@ -1824,7 +1830,7 @@ pub(super) fn poll_mouse(s: &mut State) -> bool {
             GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowThreadProcessId,
         };
 
-        let (mx, my, cw, ch, lbtn) = unsafe {
+        let (mx, my, cw, ch, lbtn, rbtn) = unsafe {
             let hwnd = GetForegroundWindow();
             if hwnd.is_null() {
                 return false;
@@ -1844,12 +1850,14 @@ pub(super) fn poll_mouse(s: &mut State) -> bool {
                 return false;
             }
             let down = GetAsyncKeyState(0x01) < 0;
+            let rdown = GetAsyncKeyState(0x02) < 0;
             (
                 pt.x as f32,
                 pt.y as f32,
                 (rect.right - rect.left).max(1) as u32,
                 (rect.bottom - rect.top).max(1) as u32,
                 down,
+                rdown,
             )
         };
 
@@ -1910,6 +1918,11 @@ pub(super) fn poll_mouse(s: &mut State) -> bool {
 
         let clicked = lbtn && !s.menu.look.mouse_down;
         let choice_hit = sv.choice_at(pt);
+        if rbtn && s.menu.look.choosing.is_some() {
+            s.menu.look.choosing = None;
+            s.menu.look.mouse_down = lbtn;
+            return true;
+        }
         if clicked && s.menu.look.choosing.is_some() {
             if let Some(k) = choice_hit {
                 s.menu.look.choosing = Some(k);

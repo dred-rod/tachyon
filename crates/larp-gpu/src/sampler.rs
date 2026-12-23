@@ -122,17 +122,21 @@ fn upscaler_bias_offset() -> f32 {
     f32::from_bits(OFFSET_BITS.load(Ordering::Relaxed))
 }
 
-fn offset_for(second: f32) -> f32 {
+fn offset_for(_second: f32) -> f32 {
     let set = upscaler_bias_offset();
     if set >= 0.0 {
         set
     } else {
-        auto_offset(second)
+        // Default `auto` preserves the title's full negative mip LOD bias
+        // so upscaled textures stay crisp instead of softening to lower-res mips.
+        0.0
     }
 }
 
+#[allow(dead_code)]
 const QUALITY_OFFSET: f32 = 0.58;
 
+#[allow(dead_code)]
 pub(crate) fn auto_offset_for_scale(scale: f32, second: f32) -> f32 {
     let x = if scale > 0.2 && scale <= 1.0 {
         -scale.log2()
@@ -148,6 +152,7 @@ pub(crate) fn auto_offset_for_scale(scale: f32, second: f32) -> f32 {
     ((v * 100.0).round() / 100.0).max(QUALITY_OFFSET)
 }
 
+#[allow(dead_code)]
 pub(crate) fn auto_offset(second: f32) -> f32 {
     auto_offset_for_scale(crate::dlss::render_scale(), second)
 }

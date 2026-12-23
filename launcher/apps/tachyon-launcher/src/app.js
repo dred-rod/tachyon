@@ -133,7 +133,12 @@ const CONSOLE_PROFILES = [
 ];
 
 function detectActivePreset() {
-  if (S.options.launcher_preset === 'custom') return 'custom';
+  const lp = S.options.launcher_preset || '';
+  if (lp.startsWith('user:')) {
+    const uid = lp.slice(5);
+    if ((S.user_presets || []).some(p => p.id === uid)) return lp;
+  }
+  if (lp === 'custom') return 'custom';
   const isNvidia = (S.gpu_name || '').toLowerCase().includes('nvidia');
   const expectedUpscaler = isNvidia ? 'dlss' : 'fsr';
   const curUpscaler = S.options.upscaler || 'default';
@@ -155,6 +160,11 @@ function getActiveConsoleProfile() {
 }
 
 function getPresetDisplayName(id) {
+  if (typeof id === 'string' && id.startsWith('user:')) {
+    const uid = id.slice(5);
+    const up = (S.user_presets || []).find(x => x.id === uid);
+    if (up) return up.name;
+  }
   const p = PRESETS.find(x => x.id === id);
   return p ? S_TR(p.label) : id;
 }
@@ -167,11 +177,14 @@ function getConsoleDisplayName(id) {
 const SCHEMA = {
   graphics: [
     { section: 'Апскейлинг', items: [
-      { key: 'upscaler', label: 'Апскейлер', type: 'select', def: 'default', opts: [['default','Авто'],['dlss','DLSS'],['fsr','FSR'],['xess','XeSS'],['off','TAAU / Выкл']] },
+      { key: 'upscaler', label: 'Апскейлер', type: 'select', def: 'default', opts: [['default','Авто'],['dlss','DLSS'],['fsr','FSR'],['xess','XeSS'],['dittosr','DittoSR'],['off','TAAU / Выкл']] },
       { key: 'upscaler_mode', label: 'Режим апскейлера', type: 'select', def: 'default', opts: [['default','Авто'],['quality','Качество'],['balanced','Баланс'],['performance','Производительность'],['ultra-performance','Ultra Perf']] },
       { key: 'ray_reconstruction', label: 'Ray Reconstruction', type: 'switch', on: 'on', off: 'off' },
+      { key: 'rr_mode', label: 'Режим Ray Reconstruction', type: 'select', def: 'performance', opts: [['native','Native'],['quality','Качество'],['balanced','Баланс'],['performance','Производительность'],['ultra performance','Ultra Perf']] },
+      { key: 'rr_preset', label: 'Пресет Ray Reconstruction', type: 'select', def: 'auto', opts: [['auto','Авто'],['d','Preset D'],['e','Preset E'],['f','Preset F']] },
       { key: 'upscaler_sharpener', label: 'Метод резкости', type: 'select', def: 'rcas', opts: [['rcas','RCAS'],['cas','CAS'],['nis','NIS']] },
       { key: 'upscaler_sharpening', label: 'Сила резкости', type: 'range', min: 0, max: 1, step: 0.1, def: 0, unit: '', offAtZero: true },
+      { key: 'texture_bias', label: 'Резкость текстур', type: 'select', def: 'auto', opts: [['auto','Авто'],['0','0.0 (Макс)'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1.0'],['1.25','1.25'],['1.5','1.5'],['2','2.0']] },
       { key: 'dlss_preset', label: 'Пресет DLSS', type: 'select', def: 'default', opts: [['default','Авто'],['m','Preset M'],['l','Preset L'],['k','Preset K'],['j','Preset J'],['e','Preset E'],['d','Preset D'],['c','Preset C'],['b','Preset B'],['a','Preset A']] },
     ]},
     { section: 'Генерация кадров и задержка', items: [
@@ -189,16 +202,20 @@ const SCHEMA = {
       { key: 'texture_detail', label: 'Качество текстур', type: 'select', def: 'full', opts: [['full','Полная'],['1 level down','-1 уровень'],['2 levels down','-2 уровня']] },
       { key: 'aniso_16', label: 'Анизотропная фильтрация 16×', type: 'switch', on: 'on', off: 'off' },
       { key: 'view_distance', label: 'Дальность прорисовки', type: 'select', def: '1.00', opts: [['0.75','0.75×'],['0.85','0.85×'],['1.00','1.00×'],['1.15','1.15×'],['1.25','1.25×']] },
+      { key: 'imposter_quality', label: 'Качество импостеров', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'reflection_quality', label: 'Качество отражений', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
       { key: 'crowd_density', label: 'Плотность пешеходов', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
       { key: 'traffic_density', label: 'Плотность транспорта', type: 'select', def: '100%', opts: [['0%','0%'],['25%','25%'],['40%','40%'],['50%','50%'],['60%','60%'],['70%','70%'],['75%','75%'],['80%','80%'],['90%','90%'],['100%','100%'],['125%','125%'],['150%','150%']] },
     ]},
     { section: 'Эффекты', items: [
+      { key: 'motion_blur', label: 'Размытие в движении', type: 'switch', on: 'on', off: 'off' },
       { key: 'depth_of_field', label: 'Глубина резкости', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
       { key: 'vignette', label: 'Виньетка', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
       { key: 'aim_vignette', label: 'Виньетка при прицеливании', type: 'select', def: 'on', opts: [['on','Вкл'],['off','Выкл']] },
     ]},
     { section: 'Frame Warp (Reflex 2)', experimental: true, items: [
       { key: 'frame_warp', label: 'Reflex 2 Frame Warp', type: 'switch', on: 'on', off: 'off' },
+      { key: 'frame_warp_with_fg', label: 'Frame Warp + FG', type: 'switch', on: 'on', off: 'off' },
       { key: 'frame_warp_reach', label: 'Угол Frame Warp', type: 'select', def: '2.0', opts: [['0.5','0.5°'],['1.0','1.0°'],['1.5','1.5°'],['2.0','2.0°'],['2.5','2.5°'],['3.0','3.0°'],['3.5','3.5°'],['4.0','4.0°']] },
     ]},
     { section: 'Нейронный рендеринг (DLSS 5)', experimental: true, items: [
@@ -220,18 +237,25 @@ const SCHEMA = {
   ],
   display: [
     { section: 'Экран и частота кадров', items: [
-      { key: 'resolution', label: 'Разрешение', type: 'select', def: 'default', opts: [['default','Авто'],['3840x2400','3840×2400'],['3840x2160','3840×2160'],['3440x1440','3440×1440'],['2560x1600','2560×1600'],['2560x1440','2560×1440'],['1920x1200','1920×1200'],['1920x1080','1920×1080'],['1680x1050','1680×1050'],['1664x936','1664×936'],['1280x800','1280×800'],['1280x720','1280×720']] },
+      { key: 'resolution', label: 'Разрешение', type: 'select', def: 'monitor', opts: [['monitor','По монитору'],['default','Авто'],['5120x2160','5120×2160'],['5120x1440','5120×1440'],['3840x2400','3840×2400'],['3840x2160','3840×2160'],['3840x1600','3840×1600'],['3840x1080','3840×1080'],['3440x1440','3440×1440'],['2880x1920','2880×1920'],['2880x1800','2880×1800'],['2560x1600','2560×1600'],['2560x1440','2560×1440'],['2560x1080','2560×1080'],['2160x1440','2160×1440'],['1920x1200','1920×1200'],['1920x1080','1920×1080'],['1680x1050','1680×1050'],['1664x936','1664×936'],['1600x1200','1600×1200'],['1600x900','1600×900'],['1440x1080','1440×1080'],['1440x900','1440×900'],['1280x960','1280×960'],['1280x800','1280×800'],['1280x720','1280×720']] },
       { key: 'display_mode', label: 'Режим отображения', type: 'select', def: 'borderless', opts: [['borderless','Без рамок'],['fullscreen','Полный экран'],['windowed','Окно']] },
       { key: 'monitor', label: 'Монитор', type: 'select', def: 'primary', opts: [['primary','Основной'],['1','Монитор 1'],['2','Монитор 2']] },
       { key: 'frame_rate', label: 'Лимит FPS', type: 'select', def: 'menu', opts: [['menu','Из игры'],['20','20 FPS'],['30','30 FPS'],['40','40 FPS'],['60','60 FPS'],['120','120 FPS']] },
       { key: 'vsync', label: 'Вертикальная синхронизация', type: 'switch', on: 'on', off: 'off' },
-      { key: 'no_tearing', label: 'Без разрывов (Tearing)', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'no_tearing', label: 'Без разрывов', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
       { key: 'frame_pacing', label: 'Плавный frame pacing', type: 'select', def: 'cap', opts: [['cap','Лимит'],['auto','Авто'],['off','Выкл']] },
+      { key: 'first_person', label: 'Вид от первого лица', type: 'switch', on: 'on', off: 'off' },
+      { key: 'hud_placement', label: 'Позиция HUD', type: 'select', def: 'centered', opts: [['centered','По центру'],['screen edges','По краям']] },
+      { key: 'hud_scale', label: 'Масштаб HUD', type: 'select', def: '100%', opts: [['50%','50%'],['75%','75%'],['100%','100%'],['125%','125%'],['150%','150%']] },
     ]},
     { section: 'HDR', items: [
+      { key: 'gamma', label: 'Гамма', type: 'range', min: 0, max: 30, step: 1, def: 15, unit: '' },
+      { key: 'exposure', label: 'Экспозиция (EV)', type: 'range', min: -2, max: 2, step: 0.25, def: 0, unit: ' EV' },
       { key: 'hdr', label: 'Native HDR', type: 'switch', on: 'on', off: 'off' },
       { key: 'hdr_auto', label: 'Авто-настройка HDR', type: 'switch', on: 'on', off: 'off' },
       { key: 'hdr_paper_white', label: 'Яркость меню HDR (nit)', type: 'range', min: 80, max: 400, step: 10, def: 150, unit: ' nit' },
+      { key: 'hdr_game_nits', label: 'Яркость сцены HDR (nit)', type: 'range', min: 80, max: 500, step: 10, def: 200, unit: ' nit' },
+      { key: 'hdr_peak_nits', label: 'Пиковая яркость HDR', type: 'select', def: 'display', opts: [['display','По дисплею'],['400','400 nit'],['600','600 nit'],['800','800 nit'],['1000','1000 nit'],['1200','1200 nit'],['1500','1500 nit'],['2000','2000 nit']] },
       { key: 'hdr_tonemap', label: 'Тонмаппинг HDR', type: 'select', def: 'renodrt', opts: [['renodrt','RenoDRT'],['aces','ACES'],['off','Выкл']] },
       { key: 'hdr_max_nits', label: 'Макс. яркость HDR', type: 'select', def: 'display', opts: [['display','По дисплею'],['400','400 nit'],['600','600 nit'],['1000','1000 nit']] },
     ]},
@@ -282,19 +306,19 @@ const SCHEMA = {
       { key: 'perf_overlay', label: 'Статистика при старте (F9)', type: 'select', def: 'small', opts: [['off','Выкл'],['small','Малая'],['medium','Средняя'],['full','Большая']] },
       { key: 'hide_pipeline_banner', label: 'Скрывать индикатор шейдеров', type: 'switch', on: 'on', off: 'off' },
       { key: 'panel_scale', label: 'Размер статистики (F9)', type: 'range', min: 50, max: 200, step: 10, def: 100, unit: '%' },
+      { key: 'panel_opacity', label: 'Прозрачность статистики (F9)', type: 'range', min: 10, max: 100, step: 10, def: 100, unit: '%' },
+      { key: 'panel_offset_x', label: 'Отступ статистики по горизонтали (F9)', type: 'range', min: 0, max: 260, step: 20, def: 0, unit: ' px' },
+      { key: 'panel_offset_y', label: 'Отступ статистики по вертикали (F9)', type: 'range', min: 0, max: 260, step: 20, def: 0, unit: ' px' },
       { key: 'menu_scale', label: 'Размер меню (F10)', type: 'range', min: 50, max: 200, step: 10, def: 100, unit: '%' },
       { key: 'menu_opacity', label: 'Прозрачность меню (F10)', type: 'range', min: 10, max: 100, step: 10, def: 100, unit: '%' },
-      { key: 'panel_opacity', label: 'Прозрачность статистики (F9)', type: 'range', min: 10, max: 100, step: 10, def: 100, unit: '%' },
-      { key: 'panel_offset_x', label: 'Отступ статистики (X)', type: 'range', min: 0, max: 260, step: 20, def: 0, unit: ' px' },
-      { key: 'panel_offset_y', label: 'Отступ статистики (Y)', type: 'range', min: 0, max: 260, step: 20, def: 0, unit: ' px' },
     ]},
-    { section: 'Память (Memory)', items: [
+    { section: 'Память', items: [
       { key: 'stream_budget', label: 'Бюджет стриминга', type: 'select', def: 'default', opts: [['default','Авто'],['title','Из игры'],['2048','2048 MB'],['4096','4096 MB'],['6144','6144 MB']] },
       { key: 'card_budget', label: 'Бюджет видеокарты', type: 'select', def: 'default', opts: [['default','Авто'],['8192','8192 MB'],['12288','12288 MB'],['16384','16384 MB']] },
-      { key: 'kept_textures', label: 'Кэш текстур (kept_textures)', type: 'select', def: 'default', opts: [['default','Авто'],['512','512 MB'],['1024','1024 MB'],['2048','2048 MB'],['4096','4096 MB']] },
+      { key: 'kept_textures', label: 'Кэш текстур', type: 'select', def: 'default', opts: [['default','Авто'],['512','512 MB'],['1024','1024 MB'],['2048','2048 MB'],['4096','4096 MB']] },
       { key: 'vram_limit', label: 'Лимит VRAM', type: 'select', def: 'menu', opts: [['menu','Из игры'],['off','Выкл'],['90','90%'],['85','85%'],['80','80%'],['75','75%'],['70','70%']] },
       { key: 'vram_priority', label: 'Приоритет VRAM', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
-      { key: 'ui_half', label: 'Половинное разрешение UI (ui_half)', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'ui_half', label: 'Половинное разрешение интерфейса', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
       { key: 'nvapi_cvv', label: 'Shader heap NVIDIA', type: 'switch', on: 'on', off: 'off' },
     ]},
   ],
@@ -308,13 +332,101 @@ const SCHEMA = {
       { key: 'motion_blur_limit', label: 'Предел размытия в движении', type: 'select', def: 'default', opts: [['default','Авто'],['4','4'],['8','8'],['12','12'],['16','16'],['24','24'],['32','32']] },
       { key: 'sync_interval', label: 'Интервал синхронизации', type: 'select', def: 'default', opts: [['default','Авто'],['1','1'],['2','2'],['3','3'],['4','4']] },
     ]},
+    { section: 'Тени и трассировка лучей', items: [
+      { key: 'directional_shadow_quality', label: 'Качество теней солнца', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'local_shadow_quality', label: 'Локальные тени', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'rt_directional_shadows', label: 'RT-тени солнца', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'rt_local_shadows', label: 'RT-тени локальные', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'rt_lod_light_shadows', label: 'RT-тени дальние', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'rt_dynamic_shadows', label: 'RT-тени динамики', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'bvh_quality', label: 'Качество структур RT (BVH)', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра'],['ultra+','Ультра+']] },
+      { key: 'directional_screen_space_shadow_quality', label: 'Экранные тени солнца', type: 'select', def: 'default', opts: [['default','Авто'],['0','0'],['1','1'],['2','2'],['3','3']] },
+      { key: 'world_height_shadow_quality', label: 'Тени карты высот', type: 'select', def: 'default', opts: [['default','Авто'],['0','0'],['1','1'],['2','2'],['3','3']] },
+      { key: 'shadow_alpha_shadow_quality', label: 'Тени полупрозрачных', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'shadow_alpha_tinted_shadows', label: 'Цветные тени стекол', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'shadow_grass_shadows', label: 'Тени травы', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'shadow_long_shadows', label: 'Длинные тени', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'shadow_particle_shadows', label: 'Тени частиц', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'shadow_soft_shadows', label: 'Мягкие тени', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+    ]},
+    { section: 'Освещение и туман', items: [
+      { key: 'global_illumination_quality', label: 'Глобальное освещение', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'volumetrics_quality', label: 'Качество объёмных эффектов', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'lighting_quality', label: 'Качество освещения', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'volumetrics_lighting_quality', label: 'Освещение объёма', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'volumetrics_raymarch_resolution_unclamped', label: 'Полн. разр. объёма', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'alpha_transmission', label: 'Свет через листву/ткань', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'subsurface_scatter_quality', label: 'Рассеивание кожи (SSS)', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'lens_flares_screen_res_div_exponent', label: 'Разрешение бликов линз', type: 'select', def: 'default', opts: [['default','Авто'],['0','0'],['1','1'],['2','2'],['3','3'],['4','4']] },
+      { key: 'timecycle_quality', label: 'Качество погоды/суток', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+    ]},
+    { section: 'Вода и отражения', items: [
+      { key: 'water_quality', label: 'Качество воды', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'mirror_quality', label: 'Качество зеркал', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'water_lighting_quality', label: 'Освещение воды', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'water_reflection_res_x', label: 'Отраж. воды: ширина', type: 'select', def: 'default', opts: [['default','Авто'],['256','256'],['512','512'],['1024','1024'],['2048','2048']] },
+      { key: 'water_reflection_res_y', label: 'Отраж. воды: высота', type: 'select', def: 'default', opts: [['default','Авто'],['128','128'],['256','256'],['512','512'],['1024','1024']] },
+      { key: 'water_reflection_ssr', label: 'SSR-отражения воды', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'water_simulation_quality', label: 'Симуляция воды', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'water_surface_wave_sim_quality', label: 'Симуляция волн', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'water_tessellation_quality', label: 'Тесселяция воды', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'ssro_sample_count', label: 'Сэмплы SSRO', type: 'select', def: 'default', opts: [['default','Авто'],['1','1'],['2','2'],['4','4'],['8','8']] },
+    ]},
+    { section: 'Текстуры и дальность', items: [
+      { key: 'grass_lod', label: 'Дальность травы', type: 'select', def: 'default', opts: [['default','Авто'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1'],['1.5','1.5'],['2','2'],['4','4']] },
+      { key: 'lod_scale', label: 'Дальность детализации объектов', type: 'select', def: 'default', opts: [['default','Авто'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1'],['1.5','1.5'],['2','2'],['4','4']] },
+      { key: 'tex_lod_scale_global', label: 'Дальн. текстур: общая', type: 'select', def: 'default', opts: [['default','Авто'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1'],['1.5','1.5'],['2','2'],['4','4']] },
+      { key: 'tex_lod_scale_mat_high', label: 'Дальн. текст.: выс. мат.', type: 'select', def: 'default', opts: [['default','Авто'],['0.0625','0.0625'],['0.125','0.125'],['0.1875','0.1875'],['0.25','0.25'],['0.375','0.375'],['0.5','0.5'],['1','1']] },
+      { key: 'tex_lod_scale_mat_med', label: 'Дальн. текст.: ср. мат.', type: 'select', def: 'default', opts: [['default','Авто'],['0.125','0.125'],['0.25','0.25'],['0.375','0.375'],['0.5','0.5'],['0.75','0.75'],['1','1'],['2','2']] },
+      { key: 'tex_lod_scale_mat_low', label: 'Дальн. текст.: низ. мат.', type: 'select', def: 'default', opts: [['default','Авто'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1'],['1.5','1.5'],['2','2'],['4','4']] },
+      { key: 'tex_lod_scale_buildings', label: 'Дальн. текстур: здания', type: 'select', def: 'default', opts: [['default','Авто'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1'],['1.5','1.5'],['2','2'],['4','4']] },
+      { key: 'tex_lod_scale_objects', label: 'Дальн. текстур: объекты', type: 'select', def: 'default', opts: [['default','Авто'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1'],['1.5','1.5'],['2','2'],['4','4']] },
+      { key: 'tex_lod_scale_hd', label: 'Дальн. текстур: HD', type: 'select', def: 'default', opts: [['default','Авто'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1'],['1.5','1.5'],['2','2'],['4','4']] },
+      { key: 'tex_lod_scale_orphan_hd', label: 'Дальн. текст.: отд. HD', type: 'select', def: 'default', opts: [['default','Авто'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1'],['1.5','1.5'],['2','2'],['4','4']] },
+      { key: 'tex_lod_scale_lod', label: 'Дальн. текстур: LOD', type: 'select', def: 'default', opts: [['default','Авто'],['0.5','0.5'],['1','1'],['1.5','1.5'],['2','2'],['3','3'],['4','4'],['8','8']] },
+      { key: 'tex_lod_scale_slod1', label: 'Дальн. текстур: SLOD 1', type: 'select', def: 'default', opts: [['default','Авто'],['1','1'],['2','2'],['3','3'],['4','4'],['6','6'],['8','8'],['16','16']] },
+      { key: 'tex_lod_scale_slod2', label: 'Дальн. текстур: SLOD 2', type: 'select', def: 'default', opts: [['default','Авто'],['2','2'],['4','4'],['6','6'],['8','8'],['12','12'],['16','16'],['32','32']] },
+      { key: 'tex_lod_scale_slod3', label: 'Дальн. текстур: SLOD 3', type: 'select', def: 'default', opts: [['default','Авто'],['4','4'],['8','8'],['12','12'],['16','16'],['24','24'],['32','32'],['64','64']] },
+      { key: 'tex_lod_scale_slod4', label: 'Дальн. текстур: SLOD 4', type: 'select', def: 'default', opts: [['default','Авто'],['8','8'],['16','16'],['24','24'],['32','32'],['48','48'],['64','64'],['128','128']] },
+      { key: 'texture_quality', label: 'Качество текстур', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'texture_streaming_quality', label: 'Стриминг текстур', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'max_tex_upgrades_per_frame', label: 'Апгрейдов текстур/кадр', type: 'select', def: 'default', opts: [['default','Авто'],['1','1'],['2','2'],['5','5'],['10','10'],['20','20'],['40','40']] },
+      { key: 'manual_mip_bias', label: 'Сдвиг MIP текстур', type: 'select', def: 'default', opts: [['default','Авто'],['-2','-2'],['-1','-1'],['-0.5','-0.5'],['0','0'],['0.5','0.5'],['1','1']] },
+      { key: 'decoration_resolution_shift', label: 'Сдвиг текстур декора', type: 'select', def: 'default', opts: [['default','Авто'],['0','0'],['1','1'],['2','2'],['3','3']] },
+      { key: 'small_cull_threshold', label: 'Отсечение мелочей', type: 'select', def: 'default', opts: [['default','Авто'],['0','0'],['0.5','0.5'],['1','1'],['2','2'],['4','4']] },
+      { key: 'sharpen_intensity', label: 'Резкость (доп.)', type: 'select', def: 'default', opts: [['default','Авто'],['0','0'],['0.25','0.25'],['0.5','0.5'],['0.75','0.75'],['1','1'],['1.25','1.25'],['1.5','1.5'],['2','2']] },
+    ]},
+    { section: 'Мир, транспорт и люди', items: [
+      { key: 'particle_quality', label: 'Качество частиц', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'tree_quality', label: 'Качество деревьев', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'vehicle_hd_count', label: 'Кол-во HD-машин', type: 'select', def: 'default', opts: [['default','Авто'],['0','0'],['1','1'],['2','2'],['3','3'],['4','4'],['6','6'],['8','8']] },
+      { key: 'vehicle_lod_bias', label: 'Детализация транспорта', type: 'select', def: 'default', opts: [['default','Авто'],['-1','-1'],['-0.5','-0.5'],['0','0'],['0.5','0.5'],['1','1']] },
+      { key: 'vehicle_max_texture_quality', label: 'Текстуры транспорта', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'damage_models_enabled', label: 'Модели повреждений', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'ped_max_texture_quality', label: 'Текстуры персонажей', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'ped_prop_max_texture_quality', label: 'Текстуры аксессуаров', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'weapon_max_texture_quality', label: 'Текстуры оружия', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'hair_gpu_memory_budget', label: 'Память под волосы', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'hair_simulation_quality', label: 'Симуляция волос', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'fur_display_quality', label: 'Качество меха', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'tree_tessellation_enabled', label: 'Тесселяция деревьев', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'tessellation', label: 'Тесселяция', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'pom_quality', label: 'Качество POM-рельефа', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'decal_quality', label: 'Качество декалей', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'deepsurface_quality', label: 'Деформация поверхностей', type: 'select', def: 'default', opts: [['default','Авто'],['low','Низкое'],['medium','Среднее'],['high','Высокое'],['ultra','Ультра']] },
+      { key: 'map_msaa', label: 'Сглаживание карты', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'vrs_enabled', label: 'VRS-затенение', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'transfer_queues_enabled', label: 'Очереди передачи', type: 'select', def: 'default', opts: [['default','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'desired_fps', label: 'Желаемый FPS', type: 'select', def: 'default', opts: [['default','Авто'],['30','30'],['40','40'],['60','60']] },
+      { key: 'graphics_quality_preset', label: 'Пресет графики', type: 'select', def: 'default', opts: [['default','Авто'],['0','0'],['1','1'],['2','2'],['3','3']] },
+    ]},
     { section: 'Производительность и пайплайн', items: [
       { key: 'async_compute_enabled', label: 'Асинхронная очередь вычислений', type: 'switch', on: 'on', off: 'off' },
       { key: 'precompile', label: 'Авто-прекомпиляция шейдеров', type: 'switch', on: 'on', off: 'off' },
       { key: 'pipeline_wait', label: 'Ожидание пайплайнов', type: 'select', def: 'full', opts: [['full','Полная'],['drawn','Отрисованные'],['off','Выкл']] },
       { key: 'cpu_cores', label: 'Режим ядер CPU', type: 'select', def: 'fast', opts: [['fast','Быстрый'],['free','Свободный'],['title','Из игры']] },
       { key: 'compile_threads', label: 'Потоки компиляции', type: 'select', def: 'default', opts: [['default','Авто'],['4','4'],['8','8'],['16','16']] },
-      { key: 'cull_first', label: 'Сначала отсечение (Cull First)', type: 'switch', on: 'on', off: 'off' },
+      { key: 'cull_first', label: 'Сначала отсечение', type: 'switch', on: 'on', off: 'off' },
       { key: 'opt_fast_heap_tables', label: 'Быстрые таблицы кучи', type: 'switch', on: 'on', off: 'off' },
       { key: 'opt_copy_batch', label: 'Пакетное копирование', type: 'switch', on: 'on', off: 'off' },
       { key: 'opt_view_mirror', label: 'Зеркало видов', type: 'switch', on: 'on', off: 'off' },
@@ -327,7 +439,7 @@ const SCHEMA = {
       { key: 'ds_cache_limit', label: 'Лимит кэша DirectStorage', type: 'select', def: 'auto', opts: [['auto','Авто'],['4','4 GB'],['8','8 GB'],['16','16 GB'],['32','32 GB']] },
     ]},
     { section: 'Переопределения', items: [
-      { key: 'shader_replace', label: 'Замена шейдеров (shader-replace)', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
+      { key: 'shader_replace', label: 'Замена шейдеров', type: 'select', def: 'auto', opts: [['auto','Авто'],['on','Вкл'],['off','Выкл']] },
     ]},
   ],
 };
@@ -338,11 +450,97 @@ const EN_SCHEMA = {
   "Экран и частота кадров": "Display & Frame Rate",
   "Клавиатура и мышь": "Keyboard & Mouse",
   "Язык и оверлеи (F9 / F10)": "Language & Overlays (F9 / F10)",
-  "Память (Memory)": "Memory",
+  "Память": "Memory",
   "Производительность и пайплайн": "Performance & Pipeline",
+  "Тени и трассировка лучей": "Shadows & Ray Tracing",
+  "Освещение и туман": "Lighting & Fog",
+  "Вода и отражения": "Water & Reflections",
+  "Текстуры и дальность": "Textures & Distance",
+  "Мир, транспорт и люди": "World, Vehicles & People",
+  "Качество теней солнца": "Sun shadow quality",
+  "Локальные тени": "Local shadow quality",
+  "RT-тени солнца": "Ray-traced sun shadows",
+  "RT-тени локальные": "Ray-traced local shadows",
+  "RT-тени дальние": "Ray-traced distant lights",
+  "RT-тени динамики": "Ray-traced moving shadows",
+  "Качество структур RT (BVH)": "Ray-tracing structure quality",
+  "Экранные тени солнца": "Sun screen-space shadows",
+  "Тени карты высот": "Height-map shadow quality",
+  "Тени полупрозрачных": "See-through shadow quality",
+  "Цветные тени стекол": "Tinted see-through shadows",
+  "Тени травы": "Grass shadows",
+  "Длинные тени": "Long shadows",
+  "Тени частиц": "Particle shadows",
+  "Мягкие тени": "Soft shadows",
+  "Глобальное освещение": "Global illumination quality",
+  "Качество объёмных эффектов": "Volumetrics quality",
+  "Качество освещения": "Lighting quality",
+  "Освещение объёма": "Volumetric lighting quality",
+  "Полн. разр. объёма": "Volumetric full resolution",
+  "Свет через листву/ткань": "Light through thin surfaces",
+  "Рассеивание кожи (SSS)": "Subsurface scattering",
+  "Разрешение бликов линз": "Lens flare resolution shift",
+  "Качество погоды/суток": "Time-of-day quality",
+  "Качество воды": "Water quality",
+  "Качество зеркал": "Mirror quality",
+  "Освещение воды": "Water lighting quality",
+  "Отраж. воды: ширина": "Water reflection width",
+  "Отраж. воды: высота": "Water reflection height",
+  "SSR-отражения воды": "Water screen-space reflection",
+  "Симуляция воды": "Water simulation quality",
+  "Симуляция волн": "Water wave simulation",
+  "Тесселяция воды": "Water tessellation",
+  "Сэмплы SSRO": "Screen-space samples",
+  "Дальность травы": "Grass detail distance",
+  "Дальность детализации объектов": "Object detail distance",
+  "Дальн. текстур: общая": "Texture distance, all",
+  "Дальн. текст.: выс. мат.": "Texture distance, high mat.",
+  "Дальн. текст.: ср. мат.": "Texture distance, medium mat.",
+  "Дальн. текст.: низ. мат.": "Texture distance, low mat.",
+  "Дальн. текстур: здания": "Texture distance, buildings",
+  "Дальн. текстур: объекты": "Texture distance, objects",
+  "Дальн. текстур: HD": "Texture distance, HD models",
+  "Дальн. текст.: отд. HD": "Texture distance, lone HD",
+  "Дальн. текстур: LOD": "Texture distance, distant",
+  "Дальн. текстур: SLOD 1": "Texture distance, far 1",
+  "Дальн. текстур: SLOD 2": "Texture distance, far 2",
+  "Дальн. текстур: SLOD 3": "Texture distance, far 3",
+  "Дальн. текстур: SLOD 4": "Texture distance, far 4",
+  "Качество текстур": "Texture quality",
+  "Стриминг текстур": "Texture streaming quality",
+  "Апгрейдов текстур/кадр": "Texture upgrades a frame",
+  "Сдвиг MIP текстур": "Texture level bias",
+  "Сдвиг текстур декора": "Decoration texture shift",
+  "Отсечение мелочей": "Small object cull size",
+  "Резкость (доп.)": "Sharpening strength (adv.)",
+  "Качество частиц": "Particle quality",
+  "Качество деревьев": "Tree quality",
+  "Кол-во HD-машин": "High-detail vehicles",
+  "Детализация транспорта": "Vehicle detail bias",
+  "Текстуры транспорта": "Vehicle texture limit",
+  "Модели повреждений": "Damage models",
+  "Текстуры персонажей": "People texture limit",
+  "Текстуры аксессуаров": "People props texture limit",
+  "Текстуры оружия": "Weapon texture limit",
+  "Память под волосы": "Hair memory budget",
+  "Симуляция волос": "Hair simulation quality",
+  "Качество меха": "Fur display quality",
+  "Тесселяция деревьев": "Tree tessellation",
+  "Тесселяция": "Tessellation",
+  "Качество POM-рельефа": "Parallax occlusion quality",
+  "Качество декалей": "Decal quality",
+  "Деформация поверхностей": "Deep surface quality",
+  "Сглаживание карты": "Map multisampling",
+  "VRS-затенение": "Variable-rate shading",
+  "Очереди передачи": "Transfer queues",
+  "Желаемый FPS": "Desired frame rate",
+  "Пресет графики": "Graphics quality preset",
+  "Ультра+": "Ultra+",
   "Пресет DLSS": "DLSS Preset",
   "Метод резкости": "Sharpener",
   "Сила резкости": "Sharpening",
+  "Резкость текстур": "Texture sharpness",
+  "0.0 (Макс)": "0.0 (Max)",
   "Угол Frame Warp": "Frame Warp Reach",
   "Frame Warp с Frame Gen": "Frame Warp with Frame Gen",
   "Пресет Neural Rendering": "Neural Rendering Preset",
@@ -361,14 +559,14 @@ const EN_SCHEMA = {
   "Тени волос": "Hair Tile Shadows",
   "Без авто и пешеходов (F4)": "Empty streets hotkey (F4)",
   "Дальность прорисовки": "View Distance",
-  "Замена шейдеров (shader-replace)": "Shader Replace",
+  "Замена шейдеров": "Shader Replace",
   "Разрешение": "Resolution",
   "Режим отображения": "Display Mode",
   "Окно без рамок (legacy)": "Borderless (legacy)",
   "Монитор": "Monitor",
   "Лимит FPS": "FPS Limit",
   "Вертикальная синхронизация": "VSync",
-  "Без разрывов (Tearing)": "No Tearing",
+  "Без разрывов": "No Tearing",
   "FPS в фоне": "Background FPS",
   "Авто-прекомпиляция шейдеров": "Auto Precompile Shaders",
   "Пропуск заставок": "Skip Intro Movies",
@@ -393,8 +591,8 @@ const EN_SCHEMA = {
   "Размер меню (F10)": "Menu Scale (F10)",
   "Прозрачность меню (F10)": "Menu Opacity (F10)",
   "Прозрачность статистики (F9)": "Stats Opacity (F9)",
-  "Отступ статистики (X)": "Stats Offset (X)",
-  "Отступ статистики (Y)": "Stats Offset (Y)",
+  "Отступ статистики по горизонтали (F9)": "Stats Horizontal Offset (F9)",
+  "Отступ статистики по вертикали (F9)": "Stats Vertical Offset (F9)",
   "Бюджет стриминга": "Streaming Budget",
   "Лимит VRAM": "VRAM Limit",
   "По умолч.": "Default",
@@ -421,6 +619,7 @@ const EN_SCHEMA = {
   "Пропускать": "Skip",
   "Апскейлер": "Upscaler",
   "TAAU / Выкл": "TAAU / Off",
+  "Лёгкий темпоральный апскейлер для слабых и портативных ПК.": "Lightweight temporal upscaler for low-end and handheld PCs.",
   "Режим апскейлера": "Upscaler Mode",
   "Генерация кадров": "Frame Generation",
   "Генератор кадров": "Frame Generator",
@@ -436,6 +635,7 @@ const EN_SCHEMA = {
   "Целевой FPS (pacing_fps)": "Target FPS (pacing_fps)",
   "Макс. яркость HDR": "HDR Peak Brightness",
   "По дисплею": "Display Peak",
+  "По монитору": "Match monitor",
   "Совмещённый ввод": "Combined Input",
   "Вибрация курков": "Trigger Vibration",
   "Вибрация": "Vibration",
@@ -448,9 +648,9 @@ const EN_SCHEMA = {
   "Один раз": "Once",
   "Дополнительный контент (DLC)": "Additional Content (DLC)",
   "Бюджет видеокарты": "Card Budget",
-  "Кэш текстур (kept_textures)": "Texture Cache (kept_textures)",
+  "Кэш текстур": "Texture Cache (kept_textures)",
   "Приоритет VRAM": "VRAM Priority",
-  "Половинное разрешение UI (ui_half)": "Half-res UI (ui_half)",
+  "Половинное разрешение интерфейса": "Half-res UI (ui_half)",
   "Потоки компиляции": "Compiler Threads",
   "Язык": "Language",
   "Апскейлинг": "Upscaling",
@@ -478,7 +678,7 @@ const EN_SCHEMA = {
   "Парные": "Pairs",
   "Лимит": "Cap",
   "Куча шейдеров NVIDIA": "Shader heap NVIDIA",
-  "Сначала отсечение (Cull First)": "Cull First",
+  "Сначала отсечение": "Cull First",
   "Быстрые таблицы кучи": "Fast Heap Tables",
   "Пакетное копирование": "Copy Batch",
   "Зеркало видов": "View Mirror",
@@ -536,6 +736,23 @@ const EN_SCHEMA = {
   "Авто (1/1)": "Auto (1/1)",
   "Временное сглаживание": "Temporal Anti-Aliasing",
   "Размытие в движении": "Motion Blur",
+  "Качество импостеров": "Imposter quality",
+  "Режим Ray Reconstruction": "Ray Reconstruction mode",
+  "Пресет Ray Reconstruction": "Ray Reconstruction preset",
+  "Качество отражений": "Reflection quality",
+  "Frame Warp + FG": "Frame Warp + FG",
+  "Позиция HUD": "HUD placement",
+  "По центру": "Centered",
+  "По краям": "Screen edges",
+  "Масштаб HUD": "HUD scale",
+  "Экспозиция (EV)": "Exposure (EV)",
+  "Яркость сцены HDR (nit)": "HDR scene paper white (nit)",
+  "Пиковая яркость HDR": "HDR peak brightness",
+  "Вид от первого лица": "First-person view",
+  "Гамма": "Gamma",
+  "Низкое": "Low",
+  "Среднее": "Medium",
+  "Высокое": "High",
   "Масштаб размытия в движении": "Motion Blur Scale",
   "Предел размытия в движении": "Motion Blur Cap",
   "Интервал синхронизации": "Sync Interval",
@@ -552,6 +769,129 @@ const EN_SCHEMA = {
 };
 const LANG_SCHEMA = {
   "fr": {
+    "Качество объёмных эффектов": "Qualité des effets volumétriques",
+    "Апскейлинг": "Mise à l’échelle",
+    "Генерация кадров и задержка": "Génération d’images et latence",
+    "Тени": "Ombres",
+    "Детализация": "Détails",
+    "Эффекты": "Effets",
+    "Трассировка лучей": "Ray tracing",
+    "Геймпад (DualSense)": "Manette (DualSense)",
+    "Тени и трассировка лучей": "Ombres et ray tracing",
+    "Освещение и туман": "Éclairage et brouillard",
+    "Вода и отражения": "Eau et reflets",
+    "Текстуры и дальность": "Textures et distance",
+    "Мир, транспорт и люди": "Monde, véhicules et piétons",
+    "Установлена версия": "Version installée",
+    "Tachyon проверит загруженный файл по контрольной сумме SHA-256 перед установкой.": "Tachyon vérifiera le fichier téléchargé par SHA-256 avant l’installation.",
+    "Настройки, сохранения и кэш шейдеров останутся на месте.": "Vos paramètres, sauvegardes et cache de shaders seront conservés.",
+    "Обновить и перезапустить": "Mettre à jour et redémarrer",
+    "Трансляция шейдеров…": "Traduction des shaders…",
+    "Компиляция шейдеров…": "Compilation des shaders…",
+    "Frame Warp (Reflex 2)": "Frame Warp (Reflex 2)",
+    "HDR": "HDR",
+    "Ray Reconstruction": "Ray Reconstruction",
+    "MFG Unlocker (RTX 20/30/40)": "MFG Unlocker (RTX 20/30/40)",
+    "XeSS Frame Generation": "XeSS Frame Generation",
+    "NVIDIA Reflex": "NVIDIA Reflex",
+    "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+    "Native HDR": "Native HDR",
+    "Shader heap NVIDIA": "Shader heap NVIDIA",
+    "Качество теней солнца": "Ombres du soleil",
+    "Локальные тени": "Ombres locales",
+    "RT-тени солнца": "Ombres solaires RT",
+    "RT-тени локальные": "Ombres locales RT",
+    "RT-тени дальние": "Lumières lointaines RT",
+    "RT-тени динамики": "Ombres dynamiques RT",
+    "Качество структур RT (BVH)": "Structure ray tracing",
+    "Экранные тени солнца": "Ombres solaires écran",
+    "Тени карты высот": "Ombres relief monde",
+    "Тени полупрозрачных": "Ombres translucides",
+    "Цветные тени стекол": "Ombres teintées alpha",
+    "Тени травы": "Ombres de l'herbe",
+    "Длинные тени": "Ombres longues",
+    "Тени частиц": "Ombres particules",
+    "Мягкие тени": "Ombres douces",
+    "Глобальное освещение": "Illumination globale",
+    "Качество освещения": "Qualité éclairage",
+    "Освещение объёма": "Éclairage volumétrique",
+    "Полн. разр. объёма": "Volumétrie pleine rés.",
+    "Свет через листву/ткань": "Lumière surfaces fines",
+    "Рассеивание кожи (SSS)": "Diffusion sous-surf.",
+    "Разрешение бликов линз": "Résolution lens flare",
+    "Качество погоды/суток": "Qualité cycle jour/nuit",
+    "Качество воды": "Qualité de l'eau",
+    "Качество зеркал": "Qualité miroirs",
+    "Освещение воды": "Éclairage de l'eau",
+    "Отраж. воды: ширина": "Larg. reflets eau",
+    "Отраж. воды: высота": "Haut. reflets eau",
+    "SSR-отражения воды": "SSR sur l'eau",
+    "Симуляция воды": "Simulation de l'eau",
+    "Симуляция волн": "Simulation des vagues",
+    "Тесселяция воды": "Tessellation de l'eau",
+    "Сэмплы SSRO": "Échantillons SSRO",
+    "Дальность травы": "Distance détails herbe",
+    "Дальность детализации объектов": "Distance d’affichage",
+    "Дальн. текстур: общая": "Dist. textures, toutes",
+    "Дальн. текст.: выс. мат.": "Dist. tex., mat. haut",
+    "Дальн. текст.: ср. мат.": "Dist. tex., mat. moy.",
+    "Дальн. текст.: низ. мат.": "Dist. tex., mat. bas",
+    "Дальн. текстур: здания": "Dist. textures, bât.",
+    "Дальн. текстур: объекты": "Dist. textures, objets",
+    "Дальн. текстур: HD": "Dist. textures, HD",
+    "Дальн. текст.: отд. HD": "Dist. tex., HD isolés",
+    "Дальн. текстур: LOD": "Dist. textures, loin",
+    "Дальн. текстур: SLOD 1": "Dist. tex., loin 1",
+    "Дальн. текстур: SLOD 2": "Dist. tex., loin 2",
+    "Дальн. текстур: SLOD 3": "Dist. tex., loin 3",
+    "Дальн. текстур: SLOD 4": "Dist. tex., loin 4",
+    "Стриминг текстур": "Streaming textures",
+    "Апгрейдов текстур/кадр": "Hausses texture/image",
+    "Сдвиг MIP текстур": "Biais mip textures",
+    "Сдвиг текстур декора": "Réduction textures déco",
+    "Отсечение мелочей": "Seuil petits objets",
+    "Резкость (доп.)": "Netteté (avancé)",
+    "Качество частиц": "Qualité particules",
+    "Качество деревьев": "Qualité des arbres",
+    "Кол-во HD-машин": "Véhicules HD",
+    "Детализация транспорта": "Biais LOD véhicules",
+    "Текстуры транспорта": "Textures véhicules",
+    "Модели повреждений": "Modèles de dégâts",
+    "Текстуры персонажей": "Textures personnages",
+    "Текстуры аксессуаров": "Textures accessoires",
+    "Текстуры оружия": "Textures armes",
+    "Память под волосы": "Budget VRAM cheveux",
+    "Симуляция волос": "Simulation cheveux",
+    "Качество меха": "Qualité fourrure",
+    "Тесселяция деревьев": "Tessellation arbres",
+    "Тесселяция": "Tessellation",
+    "Качество POM-рельефа": "Qualité POM",
+    "Качество декалей": "Qualité décalcomanies",
+    "Деформация поверхностей": "Surfaces profondes",
+    "Сглаживание карты": "MSAA carte",
+    "VRS-затенение": "Variable-Rate Shading",
+    "Очереди передачи": "Files de transfert",
+    "Желаемый FPS": "IPS souhaités",
+    "Пресет графики": "Préréglage graphique",
+    "Отступ статистики по горизонтали (F9)": "Décalage horizontal des stats (F9)",
+    "Отступ статистики по вертикали (F9)": "Décalage vertical des stats (F9)",
+    "Макс. FPS": "FPS max",
+    "Производительность": "Performance",
+    "Сбалансированный": "Équilibré",
+    "Качество": "Qualité",
+    "Свой": "Personnalisé",
+    "Профиль консоли": "Profil de console",
+    "Базовые пресеты": "Préréglages intégrés",
+    "Мои пресеты": "Mes préréglages",
+    "Сохранить": "Enregistrer",
+    "Сохранить как новый…": "Enregistrer sous…",
+    "Сохранить пресет": "Enregistrer le préréglage",
+    "Перезаписать существующий": "Écraser l'existant",
+    "Переименовать": "Renommer",
+    "Переименовать пресет": "Renommer le préréglage",
+    "Удалить": "Supprimer",
+    "Название пресета...": "Nom du préréglage...",
+    "Отмена": "Annuler",
     "Язык и оверлеи (F9 / F10)": "Langue et superpositions (F9 / F10)",
     "Язык": "Langue",
     "Статистика при старте (F9)": "Statistiques au démarrage (F9)",
@@ -561,7 +901,7 @@ const LANG_SCHEMA = {
     "Непрозрачность статистики (F9)": "Opacité des stats (F9)",
     "Отступ статистики (X)": "Décalage stats (X)",
     "Отступ статистики (Y)": "Décalage stats (Y)",
-    "Память (Memory)": "Mémoire",
+    "Память": "Mémoire",
     "Бюджет стриминга": "Budget de streaming",
     "Лимит VRAM": "Limite VRAM",
     "Малая": "Mini",
@@ -574,10 +914,13 @@ const LANG_SCHEMA = {
     "Из игры": "En jeu",
     "Апскейлинг и генерация кадров": "Mise à l’échelle et génération d’images",
     "Апскейлер": "Mise à l’échelle",
+    "Лёгкий темпоральный апскейлер для слабых и портативных ПК.": "Mise à l’échelle temporelle légère pour PC modestes et portables.",
     "Режим апскейлера": "Mode d’upscaling",
     "Пресет DLSS": "Préréglage DLSS",
     "Метод резкости": "Netteté",
     "Сила резкости": "Intensité de netteté",
+    "Резкость текстур": "Netteté des textures",
+    "0.0 (Макс)": "0.0 (Max)",
     "Генерация кадров": "Génération d’images",
     "Генератор кадров": "Générateur d’images",
     "Угол Frame Warp": "Portée Frame Warp",
@@ -604,11 +947,12 @@ const LANG_SCHEMA = {
     "Без авто и пешеходов (F4)": "Rues vides (F4)",
     "Экран и частота кадров": "Affichage et fréquence d’images",
     "Разрешение": "Résolution",
+    "По монитору": "Selon l’écran",
     "Режим отображения": "Mode d’affichage",
     "Монитор": "Écran",
     "Лимит FPS": "Limite de FPS",
     "Вертикальная синхронизация": "VSync",
-    "Без разрывов (Tearing)": "Sans déchirement",
+    "Без разрывов": "Sans déchirement",
     "Плавный frame pacing": "Frame pacing fluide",
     "FPS в фоне": "FPS en arrière-plan",
     "Мышь": "Souris",
@@ -646,6 +990,23 @@ const LANG_SCHEMA = {
     "Масштаб разрешения": "Échelle de résolution",
     "Временное сглаживание": "Anticrénelage temporel",
     "Размытие в движении": "Flou de mouvement",
+    "Качество импостеров": "Qualité des imposteurs",
+    "Режим Ray Reconstruction": "Mode Ray Reconstruction",
+    "Пресет Ray Reconstruction": "Préréglage Ray Reconstruction",
+    "Качество отражений": "Qualité des reflets",
+    "Frame Warp + FG": "Frame Warp + FG",
+    "Позиция HUD": "Position du HUD",
+    "По центру": "Centré",
+    "По краям": "Bords de l'écran",
+    "Масштаб HUD": "Échelle du HUD",
+    "Экспозиция (EV)": "Exposition (EV)",
+    "Яркость сцены HDR (nit)": "Luminosité scène HDR (nit)",
+    "Пиковая яркость HDR": "Luminosité max HDR",
+    "Вид от первого лица": "Vue à la première personne",
+    "Гамма": "Gamma",
+    "Низкое": "Bas",
+    "Среднее": "Moyen",
+    "Высокое": "Élevé",
     "Масштаб размытия в движении": "Échelle du flou",
     "Предел размытия в движении": "Limite du flou",
     "Интервал синхронизации": "Intervalle de synchro",
@@ -659,7 +1020,7 @@ const LANG_SCHEMA = {
     "Смещение MIP-уровня текстур": "Décalage MIP textures",
     "Лимит кэша DirectStorage": "Limite cache DirectStorage",
     "Переопределения": "Remplacements",
-    "Замена шейдеров (shader-replace)": "Remplacement de shaders",
+    "Замена шейдеров": "Remplacement de shaders",
     "По умолчанию (выкл.)": "Défaut (désactivé)",
     "Качество": "Qualité",
     "Баланс": "Équilibré",
@@ -702,7 +1063,7 @@ const LANG_SCHEMA = {
     "Быстрый": "Rapide",
     "Свободный": "Libre",
     "Куча шейдеров NVIDIA": "Tas shaders NVIDIA",
-    "Сначала отсечение (Cull First)": "Cull First",
+    "Сначала отсечение": "Cull First",
     "Быстрые таблицы кучи": "Tables heap rapides",
     "Пакетное копирование": "Copie par lots",
     "Зеркало видов": "Miroir de vues",
@@ -732,9 +1093,9 @@ const LANG_SCHEMA = {
     "Прозрачность меню (F10)": "Opacité du menu (F10)",
     "Прозрачность статистики (F9)": "Opacité des stats (F9)",
     "Бюджет видеокарты": "Budget GPU",
-    "Кэш текстур (kept_textures)": "Cache textures (kept_textures)",
+    "Кэш текстур": "Cache textures (kept_textures)",
     "Приоритет VRAM": "Priorité VRAM",
-    "Половинное разрешение UI (ui_half)": "UI demi-résolution (ui_half)",
+    "Половинное разрешение интерфейса": "UI demi-résolution (ui_half)",
     "Потоки компиляции": "Threads de compilation",
     "+ Добавить папку": "+ Ajouter un dossier",
     "В разделе «Журналы» проверьте, какие моды не загрузились.": "Vérifiez dans « Journaux » quels mods ne se sont pas chargés.",
@@ -803,7 +1164,7 @@ const LANG_SCHEMA = {
     "Сначала будет создана копия текущих сохранений. Выберите другую папку для поиска.": "Une sauvegarde sera d’abord créée. Choisissez un autre dossier.",
     "Создать копию": "Créer une sauvegarde",
     "Состояние": "État",
-    "Сохранения и данные (data)": "Sauvegardes et données",
+    "Сохранения и данные": "Sauvegardes et données",
     "Текущая версия": "Version actuelle",
     "Требуется настройка": "Configuration requise",
     "Укажите update_repo = owner/repo в options.ini": "Définissez update_repo = owner/repo dans options.ini",
@@ -818,6 +1179,129 @@ const LANG_SCHEMA = {
     "укажите update_repo в options.ini для GitHub": "définir update_repo dans options.ini",
   },
   "de": {
+    "Качество объёмных эффектов": "Qualität der Volumeneffekte",
+    "Апскейлинг": "Upscaling",
+    "Генерация кадров и задержка": "Frame-Generierung & Latenz",
+    "Тени": "Schatten",
+    "Детализация": "Details",
+    "Эффекты": "Effekte",
+    "Трассировка лучей": "Raytracing",
+    "Геймпад (DualSense)": "Controller (DualSense)",
+    "Тени и трассировка лучей": "Schatten & Raytracing",
+    "Освещение и туман": "Beleuchtung & Nebel",
+    "Вода и отражения": "Wasser & Reflexionen",
+    "Текстуры и дальность": "Texturen & Sichtweite",
+    "Мир, транспорт и люди": "Welt, Fahrzeuge & Passanten",
+    "Установлена версия": "Installierte Version",
+    "Tachyon проверит загруженный файл по контрольной сумме SHA-256 перед установкой.": "Tachyon prüft die heruntergeladene Datei vor der Installation per SHA-256.",
+    "Настройки, сохранения и кэш шейдеров останутся на месте.": "Einstellungen, Spielstände und Shader-Cache bleiben erhalten.",
+    "Обновить и перезапустить": "Aktualisieren & neu starten",
+    "Трансляция шейдеров…": "Shader werden übersetzt…",
+    "Компиляция шейдеров…": "Shader werden kompiliert…",
+    "Frame Warp (Reflex 2)": "Frame Warp (Reflex 2)",
+    "HDR": "HDR",
+    "Ray Reconstruction": "Ray Reconstruction",
+    "MFG Unlocker (RTX 20/30/40)": "MFG Unlocker (RTX 20/30/40)",
+    "XeSS Frame Generation": "XeSS Frame Generation",
+    "NVIDIA Reflex": "NVIDIA Reflex",
+    "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+    "Native HDR": "Native HDR",
+    "Shader heap NVIDIA": "Shader heap NVIDIA",
+    "Качество теней солнца": "Sonnenschatten",
+    "Локальные тени": "Lokale Schatten",
+    "RT-тени солнца": "RT-Sonnenschatten",
+    "RT-тени локальные": "RT-Lokalschatten",
+    "RT-тени дальние": "RT-Fernlichter",
+    "RT-тени динамики": "RT-Dynamikschatten",
+    "Качество структур RT (BVH)": "Raytracing-Struktur",
+    "Экранные тени солнца": "Sonnen-SS-Schatten",
+    "Тени карты высот": "Höhenkarten-Schatten",
+    "Тени полупрозрачных": "Alpha-Schattenqualität",
+    "Цветные тени стекол": "Gefärbte Alpha-Schatten",
+    "Тени травы": "Grasschatten",
+    "Длинные тени": "Lange Schatten",
+    "Тени частиц": "Partikelschatten",
+    "Мягкие тени": "Weiche Schatten",
+    "Глобальное освещение": "Globale Beleuchtung",
+    "Качество освещения": "Beleuchtungsqualität",
+    "Освещение объёма": "Volumen-Beleuchtung",
+    "Полн. разр. объёма": "Volumen volle Auflös.",
+    "Свет через листву/ткань": "Lichtdurchlässigkeit",
+    "Рассеивание кожи (SSS)": "Subsurface Scattering",
+    "Разрешение бликов линз": "Lens-Flare-Auflösung",
+    "Качество погоды/суток": "Tageszeit-Qualität",
+    "Качество воды": "Wasserqualität",
+    "Качество зеркал": "Spiegelqualität",
+    "Освещение воды": "Wasser-Beleuchtung",
+    "Отраж. воды: ширина": "Wasserreflexion Breite",
+    "Отраж. воды: высота": "Wasserreflexion Höhe",
+    "SSR-отражения воды": "Wasser-SSR",
+    "Симуляция воды": "Wassersimulation",
+    "Симуляция волн": "Wasserwellen-Sim.",
+    "Тесселяция воды": "Wasser-Tessellation",
+    "Сэмплы SSRO": "SSRO-Samples",
+    "Дальность травы": "Gras-Detaildistanz",
+    "Дальность детализации объектов": "Sichtweite",
+    "Дальн. текстур: общая": "Texturdistanz, alle",
+    "Дальн. текст.: выс. мат.": "Texturdistanz, hoch Mat.",
+    "Дальн. текст.: ср. мат.": "Texturdistanz, mittl. Mat.",
+    "Дальн. текст.: низ. мат.": "Texturdistanz, niedr. Mat.",
+    "Дальн. текстур: здания": "Texturdistanz, Gebäude",
+    "Дальн. текстур: объекты": "Texturdistanz, Objekte",
+    "Дальн. текстур: HD": "Texturdistanz, HD",
+    "Дальн. текст.: отд. HD": "Texturdistanz, Solo-HD",
+    "Дальн. текстур: LOD": "Texturdistanz, fern",
+    "Дальн. текстур: SLOD 1": "Texturdistanz, fern 1",
+    "Дальн. текстур: SLOD 2": "Texturdistanz, fern 2",
+    "Дальн. текстур: SLOD 3": "Texturdistanz, fern 3",
+    "Дальн. текстур: SLOD 4": "Texturdistanz, fern 4",
+    "Стриминг текстур": "Textur-Streaming",
+    "Апгрейдов текстур/кадр": "Textur-Upgrades/Frame",
+    "Сдвиг MIP текстур": "Textur-Mip-Bias",
+    "Сдвиг текстур декора": "Dekor-Textur-Stufe",
+    "Отсечение мелочей": "Kleinteil-Culling",
+    "Резкость (доп.)": "Schärfe (Erweitert)",
+    "Качество частиц": "Partikelqualität",
+    "Качество деревьев": "Baumqualität",
+    "Кол-во HD-машин": "HD-Fahrzeuge",
+    "Детализация транспорта": "Fahrzeug-LOD-Bias",
+    "Текстуры транспорта": "Fahrzeug-Texturen",
+    "Модели повреждений": "Schadensmodelle",
+    "Текстуры персонажей": "Personen-Texturen",
+    "Текстуры аксессуаров": "Accessoire-Texturen",
+    "Текстуры оружия": "Waffen-Texturen",
+    "Память под волосы": "Haar-Speicherbudget",
+    "Симуляция волос": "Haarsimulation",
+    "Качество меха": "Fellqualität",
+    "Тесселяция деревьев": "Baum-Tessellation",
+    "Тесселяция": "Tessellation",
+    "Качество POM-рельефа": "POM-Qualität",
+    "Качество декалей": "Decal-Qualität",
+    "Деформация поверхностей": "Tiefe Oberflächen",
+    "Сглаживание карты": "Karten-MSAA",
+    "VRS-затенение": "Variable-Rate Shading",
+    "Очереди передачи": "Transfer-Queues",
+    "Желаемый FPS": "Ziel-Bildrate",
+    "Пресет графики": "Grafik-Preset",
+    "Отступ статистики по горизонтали (F9)": "Statistik-Versatz horizontal (F9)",
+    "Отступ статистики по вертикали (F9)": "Statistik-Versatz vertikal (F9)",
+    "Макс. FPS": "Max. FPS",
+    "Производительность": "Leistung",
+    "Сбалансированный": "Ausgewogen",
+    "Качество": "Qualität",
+    "Свой": "Benutzerdefiniert",
+    "Профиль консоли": "Konsolenprofil",
+    "Базовые пресеты": "Integrierte Voreinstellungen",
+    "Мои пресеты": "Eigene Voreinstellungen",
+    "Сохранить": "Speichern",
+    "Сохранить как новый…": "Als neu speichern…",
+    "Сохранить пресет": "Voreinstellung speichern",
+    "Перезаписать существующий": "Vorhandene überschreiben",
+    "Переименовать": "Umbenennen",
+    "Переименовать пресет": "Voreinstellung umbenennen",
+    "Удалить": "Löschen",
+    "Название пресета...": "Name der Voreinstellung...",
+    "Отмена": "Abbrechen",
     "Язык и оверлеи (F9 / F10)": "Sprache & Overlays (F9 / F10)",
     "Язык": "Sprache",
     "Статистика при старте (F9)": "Statistik beim Start (F9)",
@@ -827,7 +1311,7 @@ const LANG_SCHEMA = {
     "Непрозрачность статистики (F9)": "Statistik-Deckkraft (F9)",
     "Отступ статистики (X)": "Statistik-Versatz (X)",
     "Отступ статистики (Y)": "Statistik-Versatz (Y)",
-    "Память (Memory)": "Speicher",
+    "Память": "Speicher",
     "Бюджет стриминга": "Streaming-Budget",
     "Лимит VRAM": "VRAM-Limit",
     "Малая": "Mini",
@@ -841,9 +1325,12 @@ const LANG_SCHEMA = {
     "Апскейлинг и генерация кадров": "Upscaling & Frame Generation",
     "Апскейлер": "Upscaler",
     "Режим апскейлера": "Upscaler-Modus",
+    "Лёгкий темпоральный апскейлер для слабых и портативных ПК.": "Leichter temporaler Upscaler für schwächere PCs und Handhelds.",
     "Пресет DLSS": "DLSS-Voreinstellung",
     "Метод резкости": "Schärfemethode",
     "Сила резкости": "Schärfe",
+    "Резкость текстур": "Texturschärfe",
+    "0.0 (Макс)": "0.0 (Max)",
     "Генерация кадров": "Frame Generation",
     "Генератор кадров": "Frame-Generator",
     "Угол Frame Warp": "Frame-Warp-Reichweite",
@@ -870,11 +1357,12 @@ const LANG_SCHEMA = {
     "Без авто и пешеходов (F4)": "Leere Straßen (F4)",
     "Экран и частота кадров": "Anzeige & Bildrate",
     "Разрешение": "Auflösung",
+    "По монитору": "Wie Monitor",
     "Режим отображения": "Anzeigemodus",
     "Монитор": "Monitor",
     "Лимит FPS": "FPS-Limit",
     "Вертикальная синхронизация": "VSync",
-    "Без разрывов (Tearing)": "Kein Tearing",
+    "Без разрывов": "Kein Tearing",
     "Плавный frame pacing": "Gleichmäßiges Frame-Pacing",
     "FPS в фоне": "Hintergrund-FPS",
     "Мышь": "Maus",
@@ -912,6 +1400,23 @@ const LANG_SCHEMA = {
     "Масштаб разрешения": "Auflösungsskalierung",
     "Временное сглаживание": "Temporales Anti-Aliasing",
     "Размытие в движении": "Bewegungsunschärfe",
+    "Качество импостеров": "Impostor-Qualität",
+    "Режим Ray Reconstruction": "Ray-Reconstruction-Modus",
+    "Пресет Ray Reconstruction": "Ray-Reconstruction-Preset",
+    "Качество отражений": "Reflexionsqualität",
+    "Frame Warp + FG": "Frame Warp + FG",
+    "Позиция HUD": "HUD-Position",
+    "По центру": "Zentriert",
+    "По краям": "Bildschirmränder",
+    "Масштаб HUD": "HUD-Skalierung",
+    "Экспозиция (EV)": "Belichtung (EV)",
+    "Яркость сцены HDR (nit)": "HDR-Szenenhelligkeit (nit)",
+    "Пиковая яркость HDR": "HDR-Spitzenhelligkeit",
+    "Вид от первого лица": "Ego-Perspektive",
+    "Гамма": "Gamma",
+    "Низкое": "Niedrig",
+    "Среднее": "Mittel",
+    "Высокое": "Hoch",
     "Масштаб размытия в движении": "Bewegungsunschärfe-Skala",
     "Предел размытия в движении": "Bewegungsunschärfe-Limit",
     "Интервал синхронизации": "Sync-Intervall",
@@ -925,7 +1430,7 @@ const LANG_SCHEMA = {
     "Смещение MIP-уровня текстур": "Textur-MIP-Bias",
     "Лимит кэша DirectStorage": "DirectStorage-Cache-Limit",
     "Переопределения": "Überschreibungen",
-    "Замена шейдеров (shader-replace)": "Shader-Ersetzung",
+    "Замена шейдеров": "Shader-Ersetzung",
     "По умолчанию (выкл.)": "Standard (Aus)",
     "Качество": "Qualität",
     "Баланс": "Ausgewogen",
@@ -968,7 +1473,7 @@ const LANG_SCHEMA = {
     "Быстрый": "Schnell",
     "Свободный": "Frei",
     "Куча шейдеров NVIDIA": "NVIDIA-Shader-Heap",
-    "Сначала отсечение (Cull First)": "Zuerst verwerfen (Cull First)",
+    "Сначала отсечение": "Zuerst verwerfen (Cull First)",
     "Быстрые таблицы кучи": "Schnelle Heap-Tabellen",
     "Пакетное копирование": "Stapelkopie",
     "Зеркало видов": "Ansichtsspiegel",
@@ -998,9 +1503,9 @@ const LANG_SCHEMA = {
     "Прозрачность меню (F10)": "Menü-Deckkraft (F10)",
     "Прозрачность статистики (F9)": "Statistik-Deckkraft (F9)",
     "Бюджет видеокарты": "GPU-Speicherbudget",
-    "Кэш текстур (kept_textures)": "Textur-Cache (kept_textures)",
+    "Кэш текстур": "Textur-Cache (kept_textures)",
     "Приоритет VRAM": "VRAM-Priorität",
-    "Половинное разрешение UI (ui_half)": "Halbe UI-Auflösung (ui_half)",
+    "Половинное разрешение интерфейса": "Halbe UI-Auflösung (ui_half)",
     "Потоки компиляции": "Compiler-Threads",
     "+ Добавить папку": "+ Ordner hinzufügen",
     "В разделе «Журналы» проверьте, какие моды не загрузились.": "Prüfen Sie unter „Protokolle“, welche Mods nicht geladen wurden.",
@@ -1069,7 +1574,7 @@ const LANG_SCHEMA = {
     "Сначала будет создана копия текущих сохранений. Выберите другую папку для поиска.": "Zuerst wird ein Backup der aktuellen Spielstände erstellt. Wählen Sie einen anderen Ordner.",
     "Создать копию": "Backup erstellen",
     "Состояние": "Status",
-    "Сохранения и данные (data)": "Spielstände & Daten",
+    "Сохранения и данные": "Spielstände & Daten",
     "Текущая версия": "Aktuelle Version",
     "Требуется настройка": "Einrichtung nötig",
     "Укажите update_repo = owner/repo в options.ini": "Setzen Sie update_repo = owner/repo in options.ini",
@@ -1084,6 +1589,129 @@ const LANG_SCHEMA = {
     "укажите update_repo в options.ini для GitHub": "update_repo in options.ini für GitHub setzen",
   },
   "es": {
+    "Качество объёмных эффектов": "Calidad de efectos volumétricos",
+    "Апскейлинг": "Reescalado",
+    "Генерация кадров и задержка": "Generación de fotogramas y latencia",
+    "Тени": "Sombras",
+    "Детализация": "Detalle",
+    "Эффекты": "Efectos",
+    "Трассировка лучей": "Trazado de rayos",
+    "Геймпад (DualSense)": "Mando (DualSense)",
+    "Тени и трассировка лучей": "Sombras y trazado de rayos",
+    "Освещение и туман": "Iluminación y niebla",
+    "Вода и отражения": "Agua y reflejos",
+    "Текстуры и дальность": "Texturas y distancia",
+    "Мир, транспорт и люди": "Mundo, vehículos y peatones",
+    "Установлена версия": "Versión instalada",
+    "Tachyon проверит загруженный файл по контрольной сумме SHA-256 перед установкой.": "Tachyon verificará el archivo descargado con SHA-256 antes de instalar.",
+    "Настройки, сохранения и кэш шейдеров останутся на месте.": "Tus ajustes, partidas y caché de shaders se conservarán.",
+    "Обновить и перезапустить": "Actualizar y reiniciar",
+    "Трансляция шейдеров…": "Traduciendo shaders…",
+    "Компиляция шейдеров…": "Compilando shaders…",
+    "Frame Warp (Reflex 2)": "Frame Warp (Reflex 2)",
+    "HDR": "HDR",
+    "Ray Reconstruction": "Ray Reconstruction",
+    "MFG Unlocker (RTX 20/30/40)": "MFG Unlocker (RTX 20/30/40)",
+    "XeSS Frame Generation": "XeSS Frame Generation",
+    "NVIDIA Reflex": "NVIDIA Reflex",
+    "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+    "Native HDR": "Native HDR",
+    "Shader heap NVIDIA": "Shader heap NVIDIA",
+    "Качество теней солнца": "Calidad de sombras del sol",
+    "Локальные тени": "Calidad de sombras locales",
+    "RT-тени солнца": "Sombras del sol con trazado",
+    "RT-тени локальные": "Sombras locales con trazado",
+    "RT-тени дальние": "Luces lejanas con trazado",
+    "RT-тени динамики": "Sombras móviles con trazado",
+    "Качество структур RT (BVH)": "Calidad de estructuras de trazado",
+    "Экранные тени солнца": "Sombras del sol en pantalla",
+    "Тени карты высот": "Sombras del mapa de alturas",
+    "Тени полупрозрачных": "Sombras de transparencias",
+    "Цветные тени стекол": "Sombras teñidas de transparencias",
+    "Тени травы": "Sombras de hierba",
+    "Длинные тени": "Sombras largas",
+    "Тени частиц": "Sombras de partículas",
+    "Мягкие тени": "Sombras suaves",
+    "Глобальное освещение": "Calidad de iluminación global",
+    "Качество освещения": "Calidad de iluminación",
+    "Освещение объёма": "Calidad de luz volumétrica",
+    "Полн. разр. объёма": "Volumétricos a resolución completa",
+    "Свет через листву/ткань": "Luz a través de superficies finas",
+    "Рассеивание кожи (SSS)": "Dispersión subsuperficial",
+    "Разрешение бликов линз": "Reducción de destellos de lente",
+    "Качество погоды/суток": "Calidad de la hora del día",
+    "Качество воды": "Calidad del agua",
+    "Качество зеркал": "Calidad de espejos",
+    "Освещение воды": "Calidad de luz del agua",
+    "Отраж. воды: ширина": "Ancho del reflejo del agua",
+    "Отраж. воды: высота": "Alto del reflejo del agua",
+    "SSR-отражения воды": "Reflejos de pantalla en el agua",
+    "Симуляция воды": "Calidad de simulación del agua",
+    "Симуляция волн": "Simulación de olas",
+    "Тесселяция воды": "Teselado del agua",
+    "Сэмплы SSRO": "Muestras en pantalla",
+    "Дальность травы": "Distancia de detalle de hierba",
+    "Дальность детализации объектов": "Distancia de visión",
+    "Дальн. текстур: общая": "Distancia de texturas, todas",
+    "Дальн. текст.: выс. мат.": "Distancia de texturas, mat. alto",
+    "Дальн. текст.: ср. мат.": "Distancia de texturas, mat. medio",
+    "Дальн. текст.: низ. мат.": "Distancia de texturas, mat. bajo",
+    "Дальн. текстур: здания": "Distancia de texturas, edificios",
+    "Дальн. текстур: объекты": "Distancia de texturas, objetos",
+    "Дальн. текстур: HD": "Distancia de texturas, modelos HD",
+    "Дальн. текст.: отд. HD": "Distancia de texturas, HD sueltos",
+    "Дальн. текстур: LOD": "Distancia de texturas, lejanos",
+    "Дальн. текстур: SLOD 1": "Distancia de texturas, lejos 1",
+    "Дальн. текстур: SLOD 2": "Distancia de texturas, lejos 2",
+    "Дальн. текстур: SLOD 3": "Distancia de texturas, lejos 3",
+    "Дальн. текстур: SLOD 4": "Distancia de texturas, lejos 4",
+    "Стриминг текстур": "Calidad del streaming de texturas",
+    "Апгрейдов текстур/кадр": "Mejoras de textura por fotograma",
+    "Сдвиг MIP текстур": "Sesgo de nivel de textura",
+    "Сдвиг текстур декора": "Reducción de texturas de decoración",
+    "Отсечение мелочей": "Descarte de objetos pequeños",
+    "Резкость (доп.)": "Fuerza de nitidez (avanz.)",
+    "Качество частиц": "Calidad de partículas",
+    "Качество деревьев": "Calidad de árboles",
+    "Кол-во HD-машин": "Vehículos en alto detalle",
+    "Детализация транспорта": "Sesgo de detalle de vehículos",
+    "Текстуры транспорта": "Límite de textura de vehículos",
+    "Модели повреждений": "Modelos de daños",
+    "Текстуры персонажей": "Límite de textura de personas",
+    "Текстуры аксессуаров": "Límite de textura de accesorios",
+    "Текстуры оружия": "Límite de textura de armas",
+    "Память под волосы": "Memoria para el pelo",
+    "Симуляция волос": "Calidad de simulación del pelo",
+    "Качество меха": "Calidad del pelaje",
+    "Тесселяция деревьев": "Teselado de árboles",
+    "Тесселяция": "Teselado",
+    "Качество POM-рельефа": "Calidad de oclusión por paralaje",
+    "Качество декалей": "Calidad de calcomanías",
+    "Деформация поверхностей": "Calidad de superficies profundas",
+    "Сглаживание карты": "Multimuestreo del mapa",
+    "VRS-затенение": "Sombreado de tasa variable",
+    "Очереди передачи": "Colas de transferencia",
+    "Желаемый FPS": "Tasa de fotogramas deseada",
+    "Пресет графики": "Preajuste de calidad gráfica",
+    "Отступ статистики по горизонтали (F9)": "Desplazamiento horizontal de estadísticas (F9)",
+    "Отступ статистики по вертикали (F9)": "Desplazamiento vertical de estadísticas (F9)",
+    "Макс. FPS": "FPS máx.",
+    "Производительность": "Rendimiento",
+    "Сбалансированный": "Equilibrado",
+    "Качество": "Calidad",
+    "Свой": "Personalizado",
+    "Профиль консоли": "Perfil de consola",
+    "Базовые пресеты": "Preajustes integrados",
+    "Мои пресеты": "Mis preajustes",
+    "Сохранить": "Guardar",
+    "Сохранить как новый…": "Guardar como nuevo…",
+    "Сохранить пресет": "Guardar preajuste",
+    "Перезаписать существующий": "Sobrescribir existente",
+    "Переименовать": "Renombrar",
+    "Переименовать пресет": "Renombrar preajuste",
+    "Удалить": "Eliminar",
+    "Название пресета...": "Nombre del preajuste...",
+    "Отмена": "Cancelar",
     "Язык и оверлеи (F9 / F10)": "Idioma y superposiciones (F9 / F10)",
     "Язык": "Idioma",
     "Статистика при старте (F9)": "Estadísticas al inicio (F9)",
@@ -1093,7 +1721,7 @@ const LANG_SCHEMA = {
     "Непрозрачность статистики (F9)": "Opacidad de estadísticas (F9)",
     "Отступ статистики (X)": "Desplazamiento (X)",
     "Отступ статистики (Y)": "Desplazamiento (Y)",
-    "Память (Memory)": "Memoria",
+    "Память": "Memoria",
     "Бюджет стриминга": "Presupuesto de streaming",
     "Лимит VRAM": "Límite de VRAM",
     "Малая": "Mini",
@@ -1106,10 +1734,13 @@ const LANG_SCHEMA = {
     "Из игры": "Del juego",
     "Апскейлинг и генерация кадров": "Escalado y generación de fotogramas",
     "Апскейлер": "Escalador",
+    "Лёгкий темпоральный апскейлер для слабых и портативных ПК.": "Escalador temporal ligero para PC de gama baja y portátiles.",
     "Режим апскейлера": "Modo de escalado",
     "Пресет DLSS": "Preajuste DLSS",
     "Метод резкости": "Método de nitidez",
     "Сила резкости": "Nitidez",
+    "Резкость текстур": "Nitidez de texturas",
+    "0.0 (Макс)": "0.0 (Máx)",
     "Генерация кадров": "Generación de fotogramas",
     "Генератор кадров": "Generador de fotogramas",
     "Угол Frame Warp": "Alcance Frame Warp",
@@ -1136,11 +1767,12 @@ const LANG_SCHEMA = {
     "Без авто и пешеходов (F4)": "Calles vacías (F4)",
     "Экран и частота кадров": "Pantalla y fotogramas",
     "Разрешение": "Resolución",
+    "По монитору": "Según monitor",
     "Режим отображения": "Modo de pantalla",
     "Монитор": "Monitor",
     "Лимит FPS": "Límite de FPS",
     "Вертикальная синхронизация": "VSync",
-    "Без разрывов (Tearing)": "Sin tearing",
+    "Без разрывов": "Sin tearing",
     "Плавный frame pacing": "Frame pacing suave",
     "FPS в фоне": "FPS en segundo plano",
     "Мышь": "Ratón",
@@ -1178,6 +1810,23 @@ const LANG_SCHEMA = {
     "Масштаб разрешения": "Escala de resolución",
     "Временное сглаживание": "Antialiasing temporal",
     "Размытие в движении": "Desenfoque de movimiento",
+    "Качество импостеров": "Calidad de impostores",
+    "Режим Ray Reconstruction": "Modo de Ray Reconstruction",
+    "Пресет Ray Reconstruction": "Preajuste de Ray Reconstruction",
+    "Качество отражений": "Calidad de reflejos",
+    "Frame Warp + FG": "Frame Warp + FG",
+    "Позиция HUD": "Posición del HUD",
+    "По центру": "Centrado",
+    "По краям": "Bordes de pantalla",
+    "Масштаб HUD": "Escala del HUD",
+    "Экспозиция (EV)": "Exposición (EV)",
+    "Яркость сцены HDR (nit)": "Brillo escena HDR (nit)",
+    "Пиковая яркость HDR": "Brillo máximo HDR",
+    "Вид от первого лица": "Vista en primera persona",
+    "Гамма": "Gamma",
+    "Низкое": "Bajo",
+    "Среднее": "Medio",
+    "Высокое": "Alto",
     "Масштаб размытия в движении": "Escala de desenfoque",
     "Предел размытия в движении": "Límite de desenfoque",
     "Интервал синхронизации": "Intervalo de sincronización",
@@ -1191,7 +1840,7 @@ const LANG_SCHEMA = {
     "Смещение MIP-уровня текстур": "Sesgo MIP de texturas",
     "Лимит кэша DirectStorage": "Límite caché DirectStorage",
     "Переопределения": "Anulaciones",
-    "Замена шейдеров (shader-replace)": "Reemplazo de shaders",
+    "Замена шейдеров": "Reemplazo de shaders",
     "По умолчанию (выкл.)": "Predet. (desactivado)",
     "Качество": "Calidad",
     "Баланс": "Equilibrado",
@@ -1234,7 +1883,7 @@ const LANG_SCHEMA = {
     "Быстрый": "Rápido",
     "Свободный": "Libre",
     "Куча шейдеров NVIDIA": "Heap shaders NVIDIA",
-    "Сначала отсечение (Cull First)": "Cull First",
+    "Сначала отсечение": "Cull First",
     "Быстрые таблицы кучи": "Tablas heap rápidas",
     "Пакетное копирование": "Copia por lotes",
     "Зеркало видов": "Espejo de vistas",
@@ -1264,9 +1913,9 @@ const LANG_SCHEMA = {
     "Прозрачность меню (F10)": "Opacidad del menú (F10)",
     "Прозрачность статистики (F9)": "Opacidad de estadísticas (F9)",
     "Бюджет видеокарты": "Presupuesto de GPU",
-    "Кэш текстур (kept_textures)": "Caché de texturas (kept_textures)",
+    "Кэш текстур": "Caché de texturas (kept_textures)",
     "Приоритет VRAM": "Prioridad de VRAM",
-    "Половинное разрешение UI (ui_half)": "UI a mitad de resolución (ui_half)",
+    "Половинное разрешение интерфейса": "UI a mitad de resolución (ui_half)",
     "Потоки компиляции": "Hilos de compilación",
     "+ Добавить папку": "+ Añadir carpeta",
     "В разделе «Журналы» проверьте, какие моды не загрузились.": "Revisa en «Registros» qué mods no se cargaron.",
@@ -1335,7 +1984,7 @@ const LANG_SCHEMA = {
     "Сначала будет создана копия текущих сохранений. Выберите другую папку для поиска.": "Primero se creará una copia de seguridad. Elige otra carpeta para buscar.",
     "Создать копию": "Crear copia",
     "Состояние": "Estado",
-    "Сохранения и данные (data)": "Partidas y datos",
+    "Сохранения и данные": "Partidas y datos",
     "Текущая версия": "Versión actual",
     "Требуется настройка": "Requiere configuración",
     "Укажите update_repo = owner/repo в options.ini": "Define update_repo = owner/repo en options.ini",
@@ -1350,6 +1999,129 @@ const LANG_SCHEMA = {
     "укажите update_repo в options.ini для GitHub": "define update_repo en options.ini para GitHub",
   },
   "pl": {
+    "Качество объёмных эффектов": "Jakość efektów wolumetrycznych",
+    "Апскейлинг": "Skalowanie",
+    "Генерация кадров и задержка": "Generowanie klatek i opóźnienie",
+    "Тени": "Cienie",
+    "Детализация": "Szczegóły",
+    "Эффекты": "Efekty",
+    "Трассировка лучей": "Śledzenie promieni",
+    "Геймпад (DualSense)": "Kontroler (DualSense)",
+    "Тени и трассировка лучей": "Cienie i śledzenie promieni",
+    "Освещение и туман": "Oświetlenie i mgła",
+    "Вода и отражения": "Woda i odbicia",
+    "Текстуры и дальность": "Tekstury i zasięg",
+    "Мир, транспорт и люди": "Świat, pojazdy i przechodnie",
+    "Установлена версия": "Zainstalowana wersja",
+    "Tachyon проверит загруженный файл по контрольной сумме SHA-256 перед установкой.": "Tachyon zweryfikuje pobrany plik sumą SHA-256 przed instalacją.",
+    "Настройки, сохранения и кэш шейдеров останутся на месте.": "Ustawienia, zapisy i pamięć podręczna shaderów pozostaną na miejscu.",
+    "Обновить и перезапустить": "Zaktualizuj i uruchom ponownie",
+    "Трансляция шейдеров…": "Tłumaczenie shaderów…",
+    "Компиляция шейдеров…": "Kompilacja shaderów…",
+    "Frame Warp (Reflex 2)": "Frame Warp (Reflex 2)",
+    "HDR": "HDR",
+    "Ray Reconstruction": "Ray Reconstruction",
+    "MFG Unlocker (RTX 20/30/40)": "MFG Unlocker (RTX 20/30/40)",
+    "XeSS Frame Generation": "XeSS Frame Generation",
+    "NVIDIA Reflex": "NVIDIA Reflex",
+    "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+    "Native HDR": "Native HDR",
+    "Shader heap NVIDIA": "Shader heap NVIDIA",
+    "Качество теней солнца": "Cienie słońca",
+    "Локальные тени": "Cienie lokalne",
+    "RT-тени солнца": "Cienie słońca RT",
+    "RT-тени локальные": "Cienie lokalne RT",
+    "RT-тени дальние": "Dalekie światła RT",
+    "RT-тени динамики": "Cienie ruchomych obiektów RT",
+    "Качество структур RT (BVH)": "Struktury ray tracingu",
+    "Экранные тени солнца": "Cienie słońca (ekranowe)",
+    "Тени карты высот": "Cienie mapy wysokości",
+    "Тени полупрозрачных": "Cienie półprzezroczyste",
+    "Цветные тени стекол": "Cienie barwne półprzezroczyste",
+    "Тени травы": "Cienie trawy",
+    "Длинные тени": "Długie cienie",
+    "Тени частиц": "Cienie cząsteczek",
+    "Мягкие тени": "Miękkie cienie",
+    "Глобальное освещение": "Oświetlenie globalne",
+    "Качество освещения": "Jakość oświetlenia",
+    "Освещение объёма": "Oświetlenie wolumetryczne",
+    "Полн. разр. объёма": "Wolumetria, pełna rozdzielczość",
+    "Свет через листву/ткань": "Przenikanie światła",
+    "Рассеивание кожи (SSS)": "Rozpraszanie podpowierzchniowe",
+    "Разрешение бликов линз": "Rozdzielczość flar",
+    "Качество погоды/суток": "Jakość pory dnia",
+    "Качество воды": "Jakość wody",
+    "Качество зеркал": "Jakość luster",
+    "Освещение воды": "Oświetlenie wody",
+    "Отраж. воды: ширина": "Szerokość odbić wody",
+    "Отраж. воды: высота": "Wysokość odbić wody",
+    "SSR-отражения воды": "SSR na wodzie",
+    "Симуляция воды": "Symulacja wody",
+    "Симуляция волн": "Symulacja fal",
+    "Тесселяция воды": "Teselacja wody",
+    "Сэмплы SSRO": "Próbki odbić i okluzji",
+    "Дальность травы": "Zasięg szczegółów trawy",
+    "Дальность детализации объектов": "Zasięg rysowania",
+    "Дальн. текстур: общая": "Zasięg tekstur, wszystkie",
+    "Дальн. текст.: выс. мат.": "Zasięg tekstur, mat. wysokie",
+    "Дальн. текст.: ср. мат.": "Zasięg tekstur, mat. średnie",
+    "Дальн. текст.: низ. мат.": "Zasięg tekstur, mat. niskie",
+    "Дальн. текстур: здания": "Zasięg tekstur, budynki",
+    "Дальн. текстур: объекты": "Zasięg tekstur, obiekty",
+    "Дальн. текстур: HD": "Zasięg tekstur, modele HD",
+    "Дальн. текст.: отд. HD": "Zasięg tekstur, osobne HD",
+    "Дальн. текстур: LOD": "Zasięg tekstur, dalekie",
+    "Дальн. текстур: SLOD 1": "Zasięg tekstur, dalekie 1",
+    "Дальн. текстур: SLOD 2": "Zasięg tekstur, dalekie 2",
+    "Дальн. текстур: SLOD 3": "Zasięg tekstur, dalekie 3",
+    "Дальн. текстур: SLOD 4": "Zasięg tekstur, dalekie 4",
+    "Стриминг текстур": "Strumieniowanie tekstur",
+    "Апгрейдов текстур/кадр": "Ulepszenia tekstur na klatkę",
+    "Сдвиг MIP текстур": "Przesunięcie mipmap",
+    "Сдвиг текстур декора": "Przesunięcie tekstur dekoracji",
+    "Отсечение мелочей": "Próg pomijania małych obiektów",
+    "Резкость (доп.)": "Siła wyostrzania (zaaw.)",
+    "Качество частиц": "Jakość cząsteczek",
+    "Качество деревьев": "Jakość drzew",
+    "Кол-во HD-машин": "Pojazdy HD",
+    "Детализация транспорта": "Przesunięcie LOD pojazdów",
+    "Текстуры транспорта": "Limit tekstur pojazdów",
+    "Модели повреждений": "Modele zniszczeń",
+    "Текстуры персонажей": "Limit tekstur postaci",
+    "Текстуры аксессуаров": "Limit tekstur akcesoriów",
+    "Текстуры оружия": "Limit tekstur broni",
+    "Память под волосы": "Budżet pamięci włosów",
+    "Симуляция волос": "Symulacja włosów",
+    "Качество меха": "Jakość futra",
+    "Тесселяция деревьев": "Teselacja drzew",
+    "Тесселяция": "Teselacja",
+    "Качество POM-рельефа": "Jakość POM",
+    "Качество декалей": "Jakość decali",
+    "Деформация поверхностей": "Głębokie powierzchnie",
+    "Сглаживание карты": "MSAA mapy",
+    "VRS-затенение": "Variable-Rate Shading",
+    "Очереди передачи": "Kolejki transferu",
+    "Желаемый FPS": "Docelowe FPS",
+    "Пресет графики": "Preset graficzny",
+    "Отступ статистики по горизонтали (F9)": "Poziome przesunięcie statystyk (F9)",
+    "Отступ статистики по вертикали (F9)": "Pionowe przesunięcie statystyk (F9)",
+    "Макс. FPS": "Maks. FPS",
+    "Производительность": "Wydajność",
+    "Сбалансированный": "Zrównoważony",
+    "Качество": "Jakość",
+    "Свой": "Własny",
+    "Профиль консоли": "Profil konsoli",
+    "Базовые пресеты": "Wbudowane ustawienia",
+    "Мои пресеты": "Moje ustawienia",
+    "Сохранить": "Zapisz",
+    "Сохранить как новый…": "Zapisz jako nowy…",
+    "Сохранить пресет": "Zapisz ustawienie",
+    "Перезаписать существующий": "Nadpisz istniejące",
+    "Переименовать": "Zmień nazwę",
+    "Переименовать пресет": "Zmień nazwę ustawienia",
+    "Удалить": "Usuń",
+    "Название пресета...": "Nazwa ustawienia...",
+    "Отмена": "Anuluj",
     "Язык и оверлеи (F9 / F10)": "Język i nakładki (F9 / F10)",
     "Язык": "Język",
     "Статистика при старте (F9)": "Statystyki na starcie (F9)",
@@ -1359,7 +2131,7 @@ const LANG_SCHEMA = {
     "Непрозрачность статистики (F9)": "Nieprzezroczystość statystyk (F9)",
     "Отступ статистики (X)": "Przesunięcie (X)",
     "Отступ статистики (Y)": "Przesunięcie (Y)",
-    "Память (Memory)": "Pamięć",
+    "Память": "Pamięć",
     "Бюджет стриминга": "Budżet strumieniowania",
     "Лимит VRAM": "Limit VRAM",
     "Малая": "Mini",
@@ -1372,10 +2144,13 @@ const LANG_SCHEMA = {
     "Из игры": "Z gry",
     "Апскейлинг и генерация кадров": "Skalowanie i generowanie klatek",
     "Апскейлер": "Skaler",
+    "Лёгкий темпоральный апскейлер для слабых и портативных ПК.": "Lekki skaler czasowy dla słabszych PC i konsol przenośnych.",
     "Режим апскейлера": "Tryb skalowania",
     "Пресет DLSS": "Profil DLSS",
     "Метод резкости": "Wyostrzanie",
     "Сила резкости": "Siła wyostrzania",
+    "Резкость текстур": "Ostrość tekstur",
+    "0.0 (Макс)": "0.0 (Maks.)",
     "Генерация кадров": "Generowanie klatek",
     "Генератор кадров": "Generator klatek",
     "Угол Frame Warp": "Zasięg Frame Warp",
@@ -1402,11 +2177,12 @@ const LANG_SCHEMA = {
     "Без авто и пешеходов (F4)": "Puste ulice (F4)",
     "Экран и частота кадров": "Ekran i klatkaż",
     "Разрешение": "Rozdzielczość",
+    "По монитору": "Jak monitor",
     "Режим отображения": "Tryb wyświetlania",
     "Монитор": "Monitor",
     "Лимит FPS": "Limit FPS",
     "Вертикальная синхронизация": "VSync",
-    "Без разрывов (Tearing)": "Bez tearingu",
+    "Без разрывов": "Bez tearingu",
     "Плавный frame pacing": "Płynny frame pacing",
     "FPS в фоне": "FPS w tle",
     "Мышь": "Mysz",
@@ -1444,6 +2220,23 @@ const LANG_SCHEMA = {
     "Масштаб разрешения": "Skala rozdzielczości",
     "Временное сглаживание": "Antyaliasing czasowy",
     "Размытие в движении": "Rozmycie ruchu",
+    "Качество импостеров": "Jakość imposterów",
+    "Режим Ray Reconstruction": "Tryb Ray Reconstruction",
+    "Пресет Ray Reconstruction": "Preset Ray Reconstruction",
+    "Качество отражений": "Jakość odbić",
+    "Frame Warp + FG": "Frame Warp + FG",
+    "Позиция HUD": "Pozycja HUD",
+    "По центру": "Wyśrodkowany",
+    "По краям": "Krawędzie ekranu",
+    "Масштаб HUD": "Skala HUD",
+    "Экспозиция (EV)": "Ekspozycja (EV)",
+    "Яркость сцены HDR (nit)": "Jasność sceny HDR (nit)",
+    "Пиковая яркость HDR": "Szczytowa jasność HDR",
+    "Вид от первого лица": "Widok z pierwszej osoby",
+    "Гамма": "Gamma",
+    "Низкое": "Niska",
+    "Среднее": "Średnia",
+    "Высокое": "Wysoka",
     "Масштаб размытия в движении": "Skala rozmycia ruchu",
     "Предел размытия в движении": "Limit rozmycia ruchu",
     "Интервал синхронизации": "Interwał synchronizacji",
@@ -1457,7 +2250,7 @@ const LANG_SCHEMA = {
     "Смещение MIP-уровня текстур": "Przesunięcie MIP tekstur",
     "Лимит кэша DirectStorage": "Limit cache DirectStorage",
     "Переопределения": "Nadpisania",
-    "Замена шейдеров (shader-replace)": "Podmiana shaderów",
+    "Замена шейдеров": "Podmiana shaderów",
     "По умолчанию (выкл.)": "Domyślne (wył.)",
     "Качество": "Jakość",
     "Баланс": "Balans",
@@ -1500,7 +2293,7 @@ const LANG_SCHEMA = {
     "Быстрый": "Szybki",
     "Свободный": "Swobodny",
     "Куча шейдеров NVIDIA": "Sterta shaderów NVIDIA",
-    "Сначала отсечение (Cull First)": "Cull First",
+    "Сначала отсечение": "Cull First",
     "Быстрые таблицы кучи": "Szybkie tabele sterty",
     "Пакетное копирование": "Kopiowanie wsadowe",
     "Зеркало видов": "Lustro widoków",
@@ -1530,9 +2323,9 @@ const LANG_SCHEMA = {
     "Прозрачность меню (F10)": "Nieprzezroczystość menu (F10)",
     "Прозрачность статистики (F9)": "Nieprzezroczystość statystyk (F9)",
     "Бюджет видеокарты": "Budżet GPU",
-    "Кэш текстур (kept_textures)": "Pamięć tekstur (kept_textures)",
+    "Кэш текстур": "Pamięć tekstur (kept_textures)",
     "Приоритет VRAM": "Priorytet VRAM",
-    "Половинное разрешение UI (ui_half)": "UI w połowie rozdz. (ui_half)",
+    "Половинное разрешение интерфейса": "UI w połowie rozdz. (ui_half)",
     "Потоки компиляции": "Wątki kompilatora",
     "+ Добавить папку": "+ Dodaj folder",
     "В разделе «Журналы» проверьте, какие моды не загрузились.": "Sprawdź w sekcji „Dzienniki”, które mody nie zostały załadowane.",
@@ -1601,7 +2394,7 @@ const LANG_SCHEMA = {
     "Сначала будет создана копия текущих сохранений. Выберите другую папку для поиска.": "Najpierw zostanie utworzona kopia zapasowa. Wybierz inny folder.",
     "Создать копию": "Utwórz kopię",
     "Состояние": "Stan",
-    "Сохранения и данные (data)": "Zapisy i dane",
+    "Сохранения и данные": "Zapisy i dane",
     "Текущая версия": "Bieżąca wersja",
     "Требуется настройка": "Wymagana konfiguracja",
     "Укажите update_repo = owner/repo в options.ini": "Ustaw update_repo = owner/repo w options.ini",
@@ -1616,6 +2409,129 @@ const LANG_SCHEMA = {
     "укажите update_repo в options.ini для GitHub": "ustaw update_repo w options.ini",
   },
   "pt-BR": {
+    "Качество объёмных эффектов": "Qualidade dos efeitos volumétricos",
+    "Апскейлинг": "Upscaling",
+    "Генерация кадров и задержка": "Geração de quadros e latência",
+    "Тени": "Sombras",
+    "Детализация": "Detalhes",
+    "Эффекты": "Efeitos",
+    "Трассировка лучей": "Ray Tracing",
+    "Геймпад (DualSense)": "Controle (DualSense)",
+    "Тени и трассировка лучей": "Sombras e Ray Tracing",
+    "Освещение и туман": "Iluminação e neblina",
+    "Вода и отражения": "Água e reflexos",
+    "Текстуры и дальность": "Texturas e distância",
+    "Мир, транспорт и люди": "Mundo, veículos e pedestres",
+    "Установлена версия": "Versão instalada",
+    "Tachyon проверит загруженный файл по контрольной сумме SHA-256 перед установкой.": "O Tachyon verificará o arquivo baixado com SHA-256 antes de instalar.",
+    "Настройки, сохранения и кэш шейдеров останутся на месте.": "Suas configurações, saves e cache de shaders serão mantidos.",
+    "Обновить и перезапустить": "Atualizar e reiniciar",
+    "Трансляция шейдеров…": "Traduzindo shaders…",
+    "Компиляция шейдеров…": "Compilando shaders…",
+    "Frame Warp (Reflex 2)": "Frame Warp (Reflex 2)",
+    "HDR": "HDR",
+    "Ray Reconstruction": "Ray Reconstruction",
+    "MFG Unlocker (RTX 20/30/40)": "MFG Unlocker (RTX 20/30/40)",
+    "XeSS Frame Generation": "XeSS Frame Generation",
+    "NVIDIA Reflex": "NVIDIA Reflex",
+    "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+    "Native HDR": "Native HDR",
+    "Shader heap NVIDIA": "Shader heap NVIDIA",
+    "Качество теней солнца": "Qualidade de sombra do sol",
+    "Локальные тени": "Qualidade de sombra local",
+    "RT-тени солнца": "Sombras do sol por ray tracing",
+    "RT-тени локальные": "Sombras locais por ray tracing",
+    "RT-тени дальние": "Sombras de luzes distantes RT",
+    "RT-тени динамики": "Sombras móveis por RT",
+    "Качество структур RT (BVH)": "Qualidade de estruturas RT",
+    "Экранные тени солнца": "Sombras do sol em tela",
+    "Тени карты высот": "Qualidade sombra do relevo",
+    "Тени полупрозрачных": "Qualidade sombras translúcidas",
+    "Цветные тени стекол": "Sombras translúcidas coloridas",
+    "Тени травы": "Sombras da grama",
+    "Длинные тени": "Sombras longas",
+    "Тени частиц": "Sombras de partículas",
+    "Мягкие тени": "Sombras suaves",
+    "Глобальное освещение": "Qualidade da iluminação global",
+    "Качество освещения": "Qualidade da iluminação",
+    "Освещение объёма": "Qualidade de luz volumétrica",
+    "Полн. разр. объёма": "Volumetria em resolução total",
+    "Свет через листву/ткань": "Luz em superfícies finas",
+    "Рассеивание кожи (SSS)": "Espalhamento subsuperficial",
+    "Разрешение бликов линз": "Resol. de reflexos de lente",
+    "Качество погоды/суток": "Qualidade do ciclo de horário",
+    "Качество воды": "Qualidade da água",
+    "Качество зеркал": "Qualidade de espelhos",
+    "Освещение воды": "Qualidade de iluminação da água",
+    "Отраж. воды: ширина": "Largura do reflexo da água",
+    "Отраж. воды: высота": "Altura do reflexo da água",
+    "SSR-отражения воды": "Reflexo da água em tela",
+    "Симуляция воды": "Qualidade da simulação da água",
+    "Симуляция волн": "Simulação de ondas da água",
+    "Тесселяция воды": "Tesselação da água",
+    "Сэмплы SSRO": "Amostras em espaço de tela",
+    "Дальность травы": "Distância de detalhe da grama",
+    "Дальность детализации объектов": "Distância de visão",
+    "Дальн. текстур: общая": "Distância de textura, todas",
+    "Дальн. текст.: выс. мат.": "Distância de textura, mat. alta",
+    "Дальн. текст.: ср. мат.": "Dist. de textura, mat. média",
+    "Дальн. текст.: низ. мат.": "Dist. de textura, mat. baixa",
+    "Дальн. текстур: здания": "Distância de textura, edifícios",
+    "Дальн. текстур: объекты": "Distância de textura, objetos",
+    "Дальн. текстур: HD": "Dist. de textura, modelos HD",
+    "Дальн. текст.: отд. HD": "Dist. de textura, HD sem pai",
+    "Дальн. текстур: LOD": "Distância de textura, distantes",
+    "Дальн. текстур: SLOD 1": "Dist. de textura, distante 1",
+    "Дальн. текстур: SLOD 2": "Dist. de textura, distante 2",
+    "Дальн. текстур: SLOD 3": "Dist. de textura, distante 3",
+    "Дальн. текстур: SLOD 4": "Dist. de textura, distante 4",
+    "Стриминг текстур": "Streaming de texturas",
+    "Апгрейдов текстур/кадр": "Atualiz. de textura/quadro",
+    "Сдвиг MIP текстур": "Viés de nível de textura",
+    "Сдвиг текстур декора": "Redução textura decorativa",
+    "Отсечение мелочей": "Descarte de objetos pequenos",
+    "Резкость (доп.)": "Intensidade de nitidez (av.)",
+    "Качество частиц": "Qualidade de partículas",
+    "Качество деревьев": "Qualidade de árvores",
+    "Кол-во HD-машин": "Veículos em alta definição",
+    "Детализация транспорта": "Viés de detalhe de veículos",
+    "Текстуры транспорта": "Limite de textura de veículos",
+    "Модели повреждений": "Modelos de dano",
+    "Текстуры персонажей": "Limite de textura de pedestres",
+    "Текстуры аксессуаров": "Limite textura props pedestres",
+    "Текстуры оружия": "Limite de textura de armas",
+    "Память под волосы": "Orçamento de memória de cabelo",
+    "Симуляция волос": "Qualidade de cabelo simulado",
+    "Качество меха": "Qualidade de pelagem",
+    "Тесселяция деревьев": "Tesselação de árvores",
+    "Тесселяция": "Tesselação",
+    "Качество POM-рельефа": "Qualidade oclusão paralaxe",
+    "Качество декалей": "Qualidade de decalques",
+    "Деформация поверхностей": "Qualidade superfície profunda",
+    "Сглаживание карты": "Multiamostragem do mapa",
+    "VRS-затенение": "Sombreamento de taxa variável",
+    "Очереди передачи": "Filas de transferência",
+    "Желаемый FPS": "Taxa de quadros desejada",
+    "Пресет графики": "Predefinição gráfica",
+    "Отступ статистики по горизонтали (F9)": "Deslocamento horizontal das estatísticas (F9)",
+    "Отступ статистики по вертикали (F9)": "Deslocamento vertical das estatísticas (F9)",
+    "Макс. FPS": "FPS máx.",
+    "Производительность": "Desempenho",
+    "Сбалансированный": "Equilibrado",
+    "Качество": "Qualidade",
+    "Свой": "Personalizado",
+    "Профиль консоли": "Perfil de console",
+    "Базовые пресеты": "Predefinições integradas",
+    "Мои пресеты": "Minhas predefinições",
+    "Сохранить": "Salvar",
+    "Сохранить как новый…": "Salvar como novo…",
+    "Сохранить пресет": "Salvar predefinição",
+    "Перезаписать существующий": "Substituir existente",
+    "Переименовать": "Renomear",
+    "Переименовать пресет": "Renomear predefinição",
+    "Удалить": "Excluir",
+    "Название пресета...": "Nome da predefinição...",
+    "Отмена": "Cancelar",
     "Язык и оверлеи (F9 / F10)": "Idioma e sobreposições (F9 / F10)",
     "Язык": "Idioma",
     "Статистика при старте (F9)": "Estatísticas ao iniciar (F9)",
@@ -1625,7 +2541,7 @@ const LANG_SCHEMA = {
     "Непрозрачность статистики (F9)": "Opacidade das estatísticas (F9)",
     "Отступ статистики (X)": "Deslocamento (X)",
     "Отступ статистики (Y)": "Deslocamento (Y)",
-    "Память (Memory)": "Memória",
+    "Память": "Memória",
     "Бюджет стриминга": "Orçamento de streaming",
     "Лимит VRAM": "Limite de VRAM",
     "Малая": "Mini",
@@ -1639,9 +2555,12 @@ const LANG_SCHEMA = {
     "Апскейлинг и генерация кадров": "Upscaling e geração de quadros",
     "Апскейлер": "Upscaler",
     "Режим апскейлера": "Modo de upscaling",
+    "Лёгкий темпоральный апскейлер для слабых и портативных ПК.": "Upscaler temporal leve para PCs básicos e portáteis.",
     "Пресет DLSS": "Predefinição DLSS",
     "Метод резкости": "Nitidez",
     "Сила резкости": "Força da nitidez",
+    "Резкость текстур": "Nitidez das texturas",
+    "0.0 (Макс)": "0.0 (Máx)",
     "Генерация кадров": "Geração de quadros",
     "Генератор кадров": "Gerador de quadros",
     "Угол Frame Warp": "Alcance Frame Warp",
@@ -1668,11 +2587,12 @@ const LANG_SCHEMA = {
     "Без авто и пешеходов (F4)": "Ruas vazias (F4)",
     "Экран и частота кадров": "Tela e taxa de quadros",
     "Разрешение": "Resolução",
+    "По монитору": "Igual ao monitor",
     "Режим отображения": "Modo de exibição",
     "Монитор": "Monitor",
     "Лимит FPS": "Limite de FPS",
     "Вертикальная синхронизация": "VSync",
-    "Без разрывов (Tearing)": "Sem tearing",
+    "Без разрывов": "Sem tearing",
     "Плавный frame pacing": "Frame pacing suave",
     "FPS в фоне": "FPS em segundo plano",
     "Мышь": "Mouse",
@@ -1710,6 +2630,23 @@ const LANG_SCHEMA = {
     "Масштаб разрешения": "Escala de resolução",
     "Временное сглаживание": "Antialiasing temporal",
     "Размытие в движении": "Desfoque de movimento",
+    "Качество импостеров": "Qualidade de impostores",
+    "Режим Ray Reconstruction": "Modo Ray Reconstruction",
+    "Пресет Ray Reconstruction": "Predefinição Ray Reconstruction",
+    "Качество отражений": "Qualidade dos reflexos",
+    "Frame Warp + FG": "Frame Warp + FG",
+    "Позиция HUD": "Posição do HUD",
+    "По центру": "Centralizado",
+    "По краям": "Bordas da tela",
+    "Масштаб HUD": "Escala do HUD",
+    "Экспозиция (EV)": "Exposição (EV)",
+    "Яркость сцены HDR (nit)": "Brilho da cena HDR (nit)",
+    "Пиковая яркость HDR": "Brilho máximo HDR",
+    "Вид от первого лица": "Visão em primeira pessoa",
+    "Гамма": "Gama",
+    "Низкое": "Baixo",
+    "Среднее": "Médio",
+    "Высокое": "Alto",
     "Масштаб размытия в движении": "Escala do desfoque",
     "Предел размытия в движении": "Limite do desfoque",
     "Интервал синхронизации": "Intervalo de sincronização",
@@ -1723,7 +2660,7 @@ const LANG_SCHEMA = {
     "Смещение MIP-уровня текстур": "Viés MIP das texturas",
     "Лимит кэша DirectStorage": "Limite cache DirectStorage",
     "Переопределения": "Substituições",
-    "Замена шейдеров (shader-replace)": "Substituição de shaders",
+    "Замена шейдеров": "Substituição de shaders",
     "По умолчанию (выкл.)": "Padrão (desligado)",
     "Качество": "Qualidade",
     "Баланс": "Equilibrado",
@@ -1766,7 +2703,7 @@ const LANG_SCHEMA = {
     "Быстрый": "Rápido",
     "Свободный": "Livre",
     "Куча шейдеров NVIDIA": "Heap shaders NVIDIA",
-    "Сначала отсечение (Cull First)": "Cull First",
+    "Сначала отсечение": "Cull First",
     "Быстрые таблицы кучи": "Tabelas heap rápidas",
     "Пакетное копирование": "Cópia em lote",
     "Зеркало видов": "Espelho de vistas",
@@ -1796,9 +2733,9 @@ const LANG_SCHEMA = {
     "Прозрачность меню (F10)": "Opacidade do menu (F10)",
     "Прозрачность статистики (F9)": "Opacidade das estatísticas (F9)",
     "Бюджет видеокарты": "Orçamento da GPU",
-    "Кэш текстур (kept_textures)": "Cache de texturas (kept_textures)",
+    "Кэш текстур": "Cache de texturas (kept_textures)",
     "Приоритет VRAM": "Prioridade de VRAM",
-    "Половинное разрешение UI (ui_half)": "UI meia resolução (ui_half)",
+    "Половинное разрешение интерфейса": "UI meia resolução (ui_half)",
     "Потоки компиляции": "Threads do compilador",
     "+ Добавить папку": "+ Adicionar pasta",
     "В разделе «Журналы» проверьте, какие моды не загрузились.": "Verifique em «Registros» quais mods não foram carregados.",
@@ -1867,7 +2804,7 @@ const LANG_SCHEMA = {
     "Сначала будет создана копия текущих сохранений. Выберите другую папку для поиска.": "Um backup será criado primeiro. Escolha outra pasta para buscar.",
     "Создать копию": "Criar backup",
     "Состояние": "Status",
-    "Сохранения и данные (data)": "Saves e dados",
+    "Сохранения и данные": "Saves e dados",
     "Текущая версия": "Versão atual",
     "Требуется настройка": "Configuração necessária",
     "Укажите update_repo = owner/repo в options.ini": "Defina update_repo = owner/repo em options.ini",
@@ -1882,6 +2819,129 @@ const LANG_SCHEMA = {
     "укажите update_repo в options.ini для GitHub": "defina update_repo em options.ini",
   },
   "tr": {
+    "Качество объёмных эффектов": "Hacimsel efekt kalitesi",
+    "Апскейлинг": "Ölçekleme",
+    "Генерация кадров и задержка": "Kare oluşturma ve gecikme",
+    "Тени": "Gölgeler",
+    "Детализация": "Ayrıntı",
+    "Эффекты": "Efektler",
+    "Трассировка лучей": "Işın izleme",
+    "Геймпад (DualSense)": "Oyun kumandası (DualSense)",
+    "Тени и трассировка лучей": "Gölgeler ve ışın izleme",
+    "Освещение и туман": "Aydınlatma ve sis",
+    "Вода и отражения": "Su ve yansımalar",
+    "Текстуры и дальность": "Dokular ve mesafe",
+    "Мир, транспорт и люди": "Dünya, araçlar ve yayalar",
+    "Установлена версия": "Yüklü sürüm",
+    "Tachyon проверит загруженный файл по контрольной сумме SHA-256 перед установкой.": "Tachyon kurulumdan önce indirilen dosyayı SHA-256 ile doğrulayacaktır.",
+    "Настройки, сохранения и кэш шейдеров останутся на месте.": "Ayarlarınız, kayıtlarınız ve gölgelendirici önbelleğiniz korunacaktır.",
+    "Обновить и перезапустить": "Güncelle ve yeniden başlat",
+    "Трансляция шейдеров…": "Gölgelendiriciler çevriliyor…",
+    "Компиляция шейдеров…": "Gölgelendiriciler derleniyor…",
+    "Frame Warp (Reflex 2)": "Frame Warp (Reflex 2)",
+    "HDR": "HDR",
+    "Ray Reconstruction": "Ray Reconstruction",
+    "MFG Unlocker (RTX 20/30/40)": "MFG Unlocker (RTX 20/30/40)",
+    "XeSS Frame Generation": "XeSS Frame Generation",
+    "NVIDIA Reflex": "NVIDIA Reflex",
+    "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+    "Native HDR": "Native HDR",
+    "Shader heap NVIDIA": "Shader heap NVIDIA",
+    "Качество теней солнца": "Güneş gölge kalitesi",
+    "Локальные тени": "Yerel gölge kalitesi",
+    "RT-тени солнца": "RT güneş gölgeleri",
+    "RT-тени локальные": "RT yerel gölgeler",
+    "RT-тени дальние": "RT uzak ışıklar",
+    "RT-тени динамики": "RT dinamik gölgeler",
+    "Качество структур RT (BVH)": "Işın izleme yapısı",
+    "Экранные тени солнца": "Güneş ekran gölgeleri",
+    "Тени карты высот": "Yükseklik gölgeleri",
+    "Тени полупрозрачных": "Saydam gölge kalitesi",
+    "Цветные тени стекол": "Renkli alfa gölgeler",
+    "Тени травы": "Çimen gölgeleri",
+    "Длинные тени": "Uzun gölgeler",
+    "Тени частиц": "Parçacık gölgeleri",
+    "Мягкие тени": "Yumuşak gölgeler",
+    "Глобальное освещение": "Küresel aydınlatma",
+    "Качество освещения": "Aydınlatma kalitesi",
+    "Освещение объёма": "Hacimsel aydınlatma",
+    "Полн. разр. объёма": "Hacimsel tam çöz.",
+    "Свет через листву/ткань": "İnce yüzey ışığı",
+    "Рассеивание кожи (SSS)": "Yüzey altı saçılım",
+    "Разрешение бликов линз": "Mercek parlaması çöz.",
+    "Качество погоды/суток": "Günün saati kalitesi",
+    "Качество воды": "Su kalitesi",
+    "Качество зеркал": "Ayna kalitesi",
+    "Освещение воды": "Su aydınlatması",
+    "Отраж. воды: ширина": "Su yansıma genişliği",
+    "Отраж. воды: высота": "Su yansıma yüksekliği",
+    "SSR-отражения воды": "Su SSR",
+    "Симуляция воды": "Su simülasyonu",
+    "Симуляция волн": "Dalga simülasyonu",
+    "Тесселяция воды": "Su mozaiklemesi",
+    "Сэмплы SSRO": "SSRO örnekleri",
+    "Дальность травы": "Çimen ayrıntı mesafesi",
+    "Дальность детализации объектов": "Çizim Mesafesi",
+    "Дальн. текстур: общая": "Doku mesafesi, tümü",
+    "Дальн. текст.: выс. мат.": "Doku mes., yük. malz.",
+    "Дальн. текст.: ср. мат.": "Doku mes., ort. malz.",
+    "Дальн. текст.: низ. мат.": "Doku mes., düş. malz.",
+    "Дальн. текстур: здания": "Doku mesafesi, bina",
+    "Дальн. текстур: объекты": "Doku mesafesi, nesne",
+    "Дальн. текстур: HD": "Doku mesafesi, HD",
+    "Дальн. текст.: отд. HD": "Doku mes., tekil HD",
+    "Дальн. текстур: LOD": "Doku mesafesi, uzak",
+    "Дальн. текстур: SLOD 1": "Doku mes., uzak 1",
+    "Дальн. текстур: SLOD 2": "Doku mes., uzak 2",
+    "Дальн. текстур: SLOD 3": "Doku mes., uzak 3",
+    "Дальн. текстур: SLOD 4": "Doku mes., uzak 4",
+    "Стриминг текстур": "Doku akış kalitesi",
+    "Апгрейдов текстур/кадр": "Kare başı doku yüks.",
+    "Сдвиг MIP текстур": "Doku mip sapması",
+    "Сдвиг текстур декора": "Dekor doku ölçeği",
+    "Отсечение мелочей": "Küçük nesne eleme",
+    "Резкость (доп.)": "Keskinleştirme (gel.)",
+    "Качество частиц": "Parçacık kalitesi",
+    "Качество деревьев": "Ağaç kalitesi",
+    "Кол-во HD-машин": "HD araç sayısı",
+    "Детализация транспорта": "Araç LOD sapması",
+    "Текстуры транспорта": "Araç doku sınırı",
+    "Модели повреждений": "Hasar modelleri",
+    "Текстуры персонажей": "Karakter doku sınırı",
+    "Текстуры аксессуаров": "Aksesuar doku sınırı",
+    "Текстуры оружия": "Silah doku sınırı",
+    "Память под волосы": "Saç bellek bütçesi",
+    "Симуляция волос": "Saç simülasyonu",
+    "Качество меха": "Kürk kalitesi",
+    "Тесселяция деревьев": "Ağaç mozaiklemesi",
+    "Тесселяция": "Mozaikleme",
+    "Качество POM-рельефа": "POM kalitesi",
+    "Качество декалей": "Çıkartma kalitesi",
+    "Деформация поверхностей": "Derin yüzey kalitesi",
+    "Сглаживание карты": "Harita MSAA",
+    "VRS-затенение": "Variable-Rate Shading",
+    "Очереди передачи": "Aktarım kuyrukları",
+    "Желаемый FPS": "Hedef kare hızı",
+    "Пресет графики": "Grafik ön ayarı",
+    "Отступ статистики по горизонтали (F9)": "İstatistik yatay kaydırma (F9)",
+    "Отступ статистики по вертикали (F9)": "İstatistik dikey kaydırma (F9)",
+    "Макс. FPS": "Maks. FPS",
+    "Производительность": "Performans",
+    "Сбалансированный": "Dengeli",
+    "Качество": "Kalite",
+    "Свой": "Özel",
+    "Профиль консоли": "Konsol profili",
+    "Базовые пресеты": "Yerleşik ön ayarlar",
+    "Мои пресеты": "Ön ayarlarım",
+    "Сохранить": "Kaydet",
+    "Сохранить как новый…": "Yeni olarak kaydet…",
+    "Сохранить пресет": "Ön ayarı kaydet",
+    "Перезаписать существующий": "Mevcut olanın üzerine yaz",
+    "Переименовать": "Yeniden adlandır",
+    "Переименовать пресет": "Ön ayarı yeniden adlandır",
+    "Удалить": "Sil",
+    "Название пресета...": "Ön ayar adı...",
+    "Отмена": "İptal",
     "Язык и оверлеи (F9 / F10)": "Dil ve Katmanlar (F9 / F10)",
     "Язык": "Dil",
     "Статистика при старте (F9)": "Başlangıçta İstatistikler (F9)",
@@ -1891,7 +2951,7 @@ const LANG_SCHEMA = {
     "Непрозрачность статистики (F9)": "İstatistik Opaklığı (F9)",
     "Отступ статистики (X)": "İstatistik Konumu (X)",
     "Отступ статистики (Y)": "İstatistik Konumu (Y)",
-    "Память (Memory)": "Bellek",
+    "Память": "Bellek",
     "Бюджет стриминга": "Akış Bütçesi",
     "Лимит VRAM": "VRAM Limiti",
     "Малая": "Mini",
@@ -1904,10 +2964,13 @@ const LANG_SCHEMA = {
     "Из игры": "Oyundan",
     "Апскейлинг и генерация кадров": "Ölçekleme ve Kare Oluşturma",
     "Апскейлер": "Ölçekleyici",
+    "Лёгкий темпоральный апскейлер для слабых и портативных ПК.": "Düşük sistemli ve el tipi PC'ler için hafif zamansal ölçekleyici.",
     "Режим апскейлера": "Ölçekleme Modu",
     "Пресет DLSS": "DLSS Ön Ayarı",
     "Метод резкости": "Keskinleştirme",
     "Сила резкости": "Keskinlik Gücü",
+    "Резкость текстур": "Doku Keskinliği",
+    "0.0 (Макс)": "0.0 (Maks)",
     "Генерация кадров": "Kare Oluşturma",
     "Генератор кадров": "Kare Üretici",
     "Угол Frame Warp": "Frame Warp Açısı",
@@ -1934,11 +2997,12 @@ const LANG_SCHEMA = {
     "Без авто и пешеходов (F4)": "Boş Sokaklar (F4)",
     "Экран и частота кадров": "Ekran ve Kare Hızı",
     "Разрешение": "Çözünürlük",
+    "По монитору": "Monitörle aynı",
     "Режим отображения": "Görüntü Modu",
     "Монитор": "Monitör",
     "Лимит FPS": "FPS Limiti",
     "Вертикальная синхронизация": "VSync",
-    "Без разрывов (Tearing)": "Yırtılmasız",
+    "Без разрывов": "Yırtılmasız",
     "Плавный frame pacing": "Akıcı Frame Pacing",
     "FPS в фоне": "Arka Plan FPS",
     "Мышь": "Fare",
@@ -1976,6 +3040,23 @@ const LANG_SCHEMA = {
     "Масштаб разрешения": "Çözünürlük Ölçeği",
     "Временное сглаживание": "Zamansal Kenar Yumuşatma",
     "Размытие в движении": "Hareket Bulanıklığı",
+    "Качество импостеров": "İmpostor Kalitesi",
+    "Режим Ray Reconstruction": "Ray Reconstruction Modu",
+    "Пресет Ray Reconstruction": "Ray Reconstruction Ön Ayarı",
+    "Качество отражений": "Yansıma Kalitesi",
+    "Frame Warp + FG": "Frame Warp + FG",
+    "Позиция HUD": "HUD Konumu",
+    "По центру": "Ortalanmış",
+    "По краям": "Ekran Kenarları",
+    "Масштаб HUD": "HUD Ölçeği",
+    "Экспозиция (EV)": "Pozlama (EV)",
+    "Яркость сцены HDR (nit)": "HDR Sahne Parlaklığı (nit)",
+    "Пиковая яркость HDR": "HDR Tepe Parlaklığı",
+    "Вид от первого лица": "Birinci Şahıs Görünümü",
+    "Гамма": "Gama",
+    "Низкое": "Düşük",
+    "Среднее": "Orta",
+    "Высокое": "Yüksek",
     "Масштаб размытия в движении": "Bulanıklık Ölçeği",
     "Предел размытия в движении": "Bulanıklık Limiti",
     "Интервал синхронизации": "Eşitleme Aralığı",
@@ -1989,7 +3070,7 @@ const LANG_SCHEMA = {
     "Смещение MIP-уровня текстур": "Doku MIP Sapması",
     "Лимит кэша DirectStorage": "DirectStorage Önbellek Limiti",
     "Переопределения": "Geçersiz Kılmalar",
-    "Замена шейдеров (shader-replace)": "Gölgelendirici Değiştirme",
+    "Замена шейдеров": "Gölgelendirici Değiştirme",
     "По умолчанию (выкл.)": "Varsayılan (kapalı)",
     "Качество": "Kalite",
     "Баланс": "Dengeli",
@@ -2032,7 +3113,7 @@ const LANG_SCHEMA = {
     "Быстрый": "Hızlı",
     "Свободный": "Serbest",
     "Куча шейдеров NVIDIA": "NVIDIA Gölgelendirici Yığını",
-    "Сначала отсечение (Cull First)": "Önce Ayıkla (Cull First)",
+    "Сначала отсечение": "Önce Ayıkla (Cull First)",
     "Быстрые таблицы кучи": "Hızlı Yığın Tabloları",
     "Пакетное копирование": "Toplu Kopyalama",
     "Зеркало видов": "Görünüm Aynası",
@@ -2062,9 +3143,9 @@ const LANG_SCHEMA = {
     "Прозрачность меню (F10)": "Menü Opaklığı (F10)",
     "Прозрачность статистики (F9)": "İstatistik Opaklığı (F9)",
     "Бюджет видеокарты": "GPU Bellek Bütçesi",
-    "Кэш текстур (kept_textures)": "Doku Önbelleği (kept_textures)",
+    "Кэш текстур": "Doku Önbelleği (kept_textures)",
     "Приоритет VRAM": "VRAM Önceliği",
-    "Половинное разрешение UI (ui_half)": "Yarı Çözünürlük UI (ui_half)",
+    "Половинное разрешение интерфейса": "Yarı Çözünürlük UI (ui_half)",
     "Потоки компиляции": "Derleyici İş Parçacıkları",
     "+ Добавить папку": "+ Klasör ekle",
     "В разделе «Журналы» проверьте, какие моды не загрузились.": "Hangi modların yüklenmediğini «Günlükler» bölümünden kontrol edin.",
@@ -2133,7 +3214,7 @@ const LANG_SCHEMA = {
     "Сначала будет создана копия текущих сохранений. Выберите другую папку для поиска.": "Önce mevcut kayıtların yedeği oluşturulur. Başka bir klasör seçin.",
     "Создать копию": "Yedek oluştur",
     "Состояние": "Durum",
-    "Сохранения и данные (data)": "Kayıtlar ve veriler",
+    "Сохранения и данные": "Kayıtlar ve veriler",
     "Текущая версия": "Geçerli sürüm",
     "Требуется настройка": "Kurulum gerekli",
     "Укажите update_repo = owner/repo в options.ini": "options.ini içinde update_repo = owner/repo ayarlayın",
@@ -2148,6 +3229,129 @@ const LANG_SCHEMA = {
     "укажите update_repo в options.ini для GitHub": "GitHub için options.ini içinde update_repo ayarlayın",
   },
   "zh-CN": {
+    "Качество объёмных эффектов": "体积效果质量",
+    "Апскейлинг": "超分辨率",
+    "Генерация кадров и задержка": "帧生成与延迟",
+    "Тени": "阴影",
+    "Детализация": "细节",
+    "Эффекты": "特效",
+    "Трассировка лучей": "光线追踪",
+    "Геймпад (DualSense)": "手柄 (DualSense)",
+    "Тени и трассировка лучей": "阴影与光线追踪",
+    "Освещение и туман": "光照与雾效",
+    "Вода и отражения": "水面与反射",
+    "Текстуры и дальность": "纹理与距离",
+    "Мир, транспорт и люди": "世界、载具与行人",
+    "Установлена версия": "当前安装版本",
+    "Tachyon проверит загруженный файл по контрольной сумме SHA-256 перед установкой.": "Tachyon 将在安装前使用 SHA-256 校验下载的文件。",
+    "Настройки, сохранения и кэш шейдеров останутся на месте.": "您的设置、存档和着色器缓存将保持不变。",
+    "Обновить и перезапустить": "更新并重启",
+    "Трансляция шейдеров…": "正在转换着色器…",
+    "Компиляция шейдеров…": "正在编译着色器…",
+    "Frame Warp (Reflex 2)": "Frame Warp (Reflex 2)",
+    "HDR": "HDR",
+    "Ray Reconstruction": "Ray Reconstruction",
+    "MFG Unlocker (RTX 20/30/40)": "MFG Unlocker (RTX 20/30/40)",
+    "XeSS Frame Generation": "XeSS Frame Generation",
+    "NVIDIA Reflex": "NVIDIA Reflex",
+    "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+    "Native HDR": "Native HDR",
+    "Shader heap NVIDIA": "Shader heap NVIDIA",
+    "Качество теней солнца": "太阳阴影品质",
+    "Локальные тени": "局部阴影品质",
+    "RT-тени солнца": "光追太阳阴影",
+    "RT-тени локальные": "光追局部阴影",
+    "RT-тени дальние": "光追远景灯光",
+    "RT-тени динамики": "光追动态阴影",
+    "Качество структур RT (BVH)": "光追结构品质",
+    "Экранные тени солнца": "太阳屏幕阴影",
+    "Тени карты высот": "高度图阴影品质",
+    "Тени полупрозрачных": "半透明阴影品质",
+    "Цветные тени стекол": "半透明染色阴影",
+    "Тени травы": "草地阴影",
+    "Длинные тени": "长阴影",
+    "Тени частиц": "粒子阴影",
+    "Мягкие тени": "软阴影",
+    "Глобальное освещение": "全局光照品质",
+    "Качество освещения": "光照品质",
+    "Освещение объёма": "体积光照品质",
+    "Полн. разр. объёма": "体积全分辨率",
+    "Свет через листву/ткань": "薄表面透光",
+    "Рассеивание кожи (SSS)": "次表面散射",
+    "Разрешение бликов линз": "镜头光晕分辨率",
+    "Качество погоды/суток": "昼夜效果品质",
+    "Качество воды": "水面品质",
+    "Качество зеркал": "镜面反射品质",
+    "Освещение воды": "水面光照品质",
+    "Отраж. воды: ширина": "水面反射宽度",
+    "Отраж. воды: высота": "水面反射高度",
+    "SSR-отражения воды": "水面屏幕反射",
+    "Симуляция воды": "水体模拟品质",
+    "Симуляция волн": "水面波浪模拟",
+    "Тесселяция воды": "水面曲面细分",
+    "Сэмплы SSRO": "屏幕空间采样",
+    "Дальность травы": "草地细节距离",
+    "Дальность детализации объектов": "视距",
+    "Дальн. текстур: общая": "纹理距离 (全部)",
+    "Дальн. текст.: выс. мат.": "纹理距离 (高材质)",
+    "Дальн. текст.: ср. мат.": "纹理距离 (中材质)",
+    "Дальн. текст.: низ. мат.": "纹理距离 (低材质)",
+    "Дальн. текстур: здания": "纹理距离 (建筑)",
+    "Дальн. текстур: объекты": "纹理距离 (物体)",
+    "Дальн. текстур: HD": "纹理距离 (高清)",
+    "Дальн. текст.: отд. HD": "纹理距离 (独立高清)",
+    "Дальн. текстур: LOD": "纹理距离 (远景)",
+    "Дальн. текстур: SLOD 1": "纹理距离 (超远 1)",
+    "Дальн. текстур: SLOD 2": "纹理距离 (超远 2)",
+    "Дальн. текстур: SLOD 3": "纹理距离 (超远 3)",
+    "Дальн. текстур: SLOD 4": "纹理距离 (超远 4)",
+    "Стриминг текстур": "纹理流式加载",
+    "Апгрейдов текстур/кадр": "每帧纹理升级数",
+    "Сдвиг MIP текстур": "纹理层级偏移",
+    "Сдвиг текстур декора": "装饰纹理降级",
+    "Отсечение мелочей": "小物体剔除阈值",
+    "Резкость (доп.)": "锐化强度 (高级)",
+    "Качество частиц": "粒子品质",
+    "Качество деревьев": "树木品质",
+    "Кол-во HD-машин": "高精度载具数",
+    "Детализация транспорта": "载具细节偏移",
+    "Текстуры транспорта": "载具纹理上限",
+    "Модели повреждений": "损毁模型",
+    "Текстуры персонажей": "行人纹理上限",
+    "Текстуры аксессуаров": "行人配饰纹理",
+    "Текстуры оружия": "武器纹理上限",
+    "Память под волосы": "毛发显存预算",
+    "Симуляция волос": "毛发模拟品质",
+    "Качество меха": "毛发显示品质",
+    "Тесселяция деревьев": "树木曲面细分",
+    "Тесселяция": "曲面细分",
+    "Качество POM-рельефа": "视差遮蔽品质",
+    "Качество декалей": "贴花品质",
+    "Деформация поверхностей": "深层地表品质",
+    "Сглаживание карты": "地图抗锯齿",
+    "VRS-затенение": "可变速率着色",
+    "Очереди передачи": "传输队列",
+    "Желаемый FPS": "期望帧率",
+    "Пресет графики": "画质预设",
+    "Отступ статистики по горизонтали (F9)": "统计信息水平偏移 (F9)",
+    "Отступ статистики по вертикали (F9)": "统计信息垂直偏移 (F9)",
+    "Макс. FPS": "最高帧率",
+    "Производительность": "性能",
+    "Сбалансированный": "平衡",
+    "Качество": "画质",
+    "Свой": "自定义",
+    "Профиль консоли": "主机配置文件",
+    "Базовые пресеты": "内置预设",
+    "Мои пресеты": "我的预设",
+    "Сохранить": "保存",
+    "Сохранить как новый…": "另存为新预设…",
+    "Сохранить пресет": "保存预设",
+    "Перезаписать существующий": "覆盖现有预设",
+    "Переименовать": "重命名",
+    "Переименовать пресет": "重命名预设",
+    "Удалить": "删除",
+    "Название пресета...": "预设名称...",
+    "Отмена": "取消",
     "Язык и оверлеи (F9 / F10)": "语言与叠加层 (F9 / F10)",
     "Язык": "语言",
     "Статистика при старте (F9)": "启动时显示统计 (F9)",
@@ -2157,7 +3361,7 @@ const LANG_SCHEMA = {
     "Непрозрачность статистики (F9)": "统计不透明度 (F9)",
     "Отступ статистики (X)": "统计偏移 (X)",
     "Отступ статистики (Y)": "统计偏移 (Y)",
-    "Память (Memory)": "内存",
+    "Память": "内存",
     "Бюджет стриминга": "流式传输预算",
     "Лимит VRAM": "显存上限",
     "Малая": "迷你",
@@ -2170,10 +3374,13 @@ const LANG_SCHEMA = {
     "Из игры": "游戏内",
     "Апскейлинг и генерация кадров": "超分辨率与帧生成",
     "Апскейлер": "超分技术",
+    "Лёгкий темпоральный апскейлер для слабых и портативных ПК.": "适用于低配 PC 与掌机的轻量时间超分技术。",
     "Режим апскейлера": "超分模式",
     "Пресет DLSS": "DLSS 预设",
     "Метод резкости": "锐化方式",
     "Сила резкости": "锐化强度",
+    "Резкость текстур": "纹理锐度",
+    "0.0 (Макс)": "0.0 (最高)",
     "Генерация кадров": "帧生成",
     "Генератор кадров": "帧生成器",
     "Угол Frame Warp": "Frame Warp 范围",
@@ -2200,11 +3407,12 @@ const LANG_SCHEMA = {
     "Без авто и пешеходов (F4)": "清空街道快捷键 (F4)",
     "Экран и частота кадров": "显示与帧率",
     "Разрешение": "分辨率",
+    "По монитору": "匹配显示器",
     "Режим отображения": "显示模式",
     "Монитор": "显示器",
     "Лимит FPS": "帧率上限",
     "Вертикальная синхронизация": "垂直同步",
-    "Без разрывов (Tearing)": "无撕裂",
+    "Без разрывов": "无撕裂",
     "Плавный frame pacing": "平滑帧节奏",
     "FPS в фоне": "后台帧率",
     "Мышь": "鼠标",
@@ -2242,6 +3450,23 @@ const LANG_SCHEMA = {
     "Масштаб разрешения": "分辨率缩放",
     "Временное сглаживание": "时间抗锯齿",
     "Размытие в движении": "动态模糊",
+    "Качество импостеров": "远景替身质量",
+    "Режим Ray Reconstruction": "光线重建模式",
+    "Пресет Ray Reconstruction": "光线重建预设",
+    "Качество отражений": "反射质量",
+    "Frame Warp + FG": "Frame Warp + FG",
+    "Позиция HUD": "HUD 位置",
+    "По центру": "居中",
+    "По краям": "屏幕边缘",
+    "Масштаб HUD": "HUD 缩放",
+    "Экспозиция (EV)": "曝光 (EV)",
+    "Яркость сцены HDR (nit)": "HDR 场景亮度 (nit)",
+    "Пиковая яркость HDR": "HDR 峰值亮度",
+    "Вид от первого лица": "第一人称视角",
+    "Гамма": "伽马",
+    "Низкое": "低",
+    "Среднее": "中",
+    "Высокое": "高",
     "Масштаб размытия в движении": "动态模糊比例",
     "Предел размытия в движении": "动态模糊上限",
     "Интервал синхронизации": "同步间隔",
@@ -2255,7 +3480,7 @@ const LANG_SCHEMA = {
     "Смещение MIP-уровня текстур": "纹理 MIP 偏移",
     "Лимит кэша DirectStorage": "DirectStorage 缓存上限",
     "Переопределения": "覆盖设置",
-    "Замена шейдеров (shader-replace)": "着色器替换",
+    "Замена шейдеров": "着色器替换",
     "По умолчанию (выкл.)": "默认 (关)",
     "Качество": "画质",
     "Баланс": "平衡",
@@ -2298,7 +3523,7 @@ const LANG_SCHEMA = {
     "Быстрый": "快速",
     "Свободный": "自由",
     "Куча шейдеров NVIDIA": "NVIDIA 着色器堆",
-    "Сначала отсечение (Cull First)": "优先剔除 (Cull First)",
+    "Сначала отсечение": "优先剔除 (Cull First)",
     "Быстрые таблицы кучи": "快速堆表",
     "Пакетное копирование": "批量复制",
     "Зеркало видов": "视图镜像",
@@ -2328,9 +3553,9 @@ const LANG_SCHEMA = {
     "Прозрачность меню (F10)": "菜单不透明度 (F10)",
     "Прозрачность статистики (F9)": "统计不透明度 (F9)",
     "Бюджет видеокарты": "显卡显存预算",
-    "Кэш текстур (kept_textures)": "纹理缓存 (kept_textures)",
+    "Кэш текстур": "纹理缓存 (kept_textures)",
     "Приоритет VRAM": "显存优先级",
-    "Половинное разрешение UI (ui_half)": "半分辨率 UI (ui_half)",
+    "Половинное разрешение интерфейса": "半分辨率 UI (ui_half)",
     "Потоки компиляции": "编译线程数",
     "+ Добавить папку": "+ 添加文件夹",
     "В разделе «Журналы» проверьте, какие моды не загрузились.": "请在“日志”中查看哪些模组未能加载。",
@@ -2399,7 +3624,7 @@ const LANG_SCHEMA = {
     "Сначала будет создана копия текущих сохранений. Выберите другую папку для поиска.": "将先备份当前存档，然后选择要搜索的其他文件夹。",
     "Создать копию": "创建备份",
     "Состояние": "状态",
-    "Сохранения и данные (data)": "存档与数据",
+    "Сохранения и данные": "存档与数据",
     "Текущая версия": "当前版本",
     "Требуется настройка": "需要设置",
     "Укажите update_repo = owner/repo в options.ini": "请在 options.ini 中设置 update_repo = owner/repo",
@@ -2414,6 +3639,129 @@ const LANG_SCHEMA = {
     "укажите update_repo в options.ini для GitHub": "请在 options.ini 中设置 update_repo",
   },
   "zh-TW": {
+    "Качество объёмных эффектов": "體積效果畫質",
+    "Апскейлинг": "超解析度",
+    "Генерация кадров и задержка": "影格生成與延遲",
+    "Тени": "陰影",
+    "Детализация": "細節",
+    "Эффекты": "特效",
+    "Трассировка лучей": "光線追蹤",
+    "Геймпад (DualSense)": "控制器 (DualSense)",
+    "Тени и трассировка лучей": "陰影與光線追蹤",
+    "Освещение и туман": "光照與霧效",
+    "Вода и отражения": "水面與反射",
+    "Текстуры и дальность": "紋理與距離",
+    "Мир, транспорт и люди": "世界、載具與行人",
+    "Установлена версия": "目前安裝版本",
+    "Tachyon проверит загруженный файл по контрольной сумме SHA-256 перед установкой.": "Tachyon 將在安裝前使用 SHA-256 驗證下載的檔案。",
+    "Настройки, сохранения и кэш шейдеров останутся на месте.": "您的設定、存檔與著色器快取將保持不變。",
+    "Обновить и перезапустить": "更新並重新啟動",
+    "Трансляция шейдеров…": "正在轉換著色器…",
+    "Компиляция шейдеров…": "正在編譯著色器…",
+    "Frame Warp (Reflex 2)": "Frame Warp (Reflex 2)",
+    "HDR": "HDR",
+    "Ray Reconstruction": "Ray Reconstruction",
+    "MFG Unlocker (RTX 20/30/40)": "MFG Unlocker (RTX 20/30/40)",
+    "XeSS Frame Generation": "XeSS Frame Generation",
+    "NVIDIA Reflex": "NVIDIA Reflex",
+    "Reflex 2 Frame Warp": "Reflex 2 Frame Warp",
+    "Native HDR": "Native HDR",
+    "Shader heap NVIDIA": "Shader heap NVIDIA",
+    "Качество теней солнца": "太陽陰影品質",
+    "Локальные тени": "局部陰影品質",
+    "RT-тени солнца": "光追太陽陰影",
+    "RT-тени локальные": "光追局部陰影",
+    "RT-тени дальние": "光追遠景燈光",
+    "RT-тени динамики": "光追動態陰影",
+    "Качество структур RT (BVH)": "光追結構品質",
+    "Экранные тени солнца": "太陽螢幕陰影",
+    "Тени карты высот": "高度圖陰影品質",
+    "Тени полупрозрачных": "半透明陰影品質",
+    "Цветные тени стекол": "半透明染色陰影",
+    "Тени травы": "草地陰影",
+    "Длинные тени": "長陰影",
+    "Тени частиц": "粒子陰影",
+    "Мягкие тени": "柔陰影",
+    "Глобальное освещение": "全域光照品質",
+    "Качество освещения": "光照品質",
+    "Освещение объёма": "體積光照品質",
+    "Полн. разр. объёма": "體積全解析度",
+    "Свет через листву/ткань": "薄表面透光",
+    "Рассеивание кожи (SSS)": "次表面散射",
+    "Разрешение бликов линз": "鏡頭光暈解析度",
+    "Качество погоды/суток": "晝夜效果品質",
+    "Качество воды": "水面品質",
+    "Качество зеркал": "鏡面反射品質",
+    "Освещение воды": "水面光照品質",
+    "Отраж. воды: ширина": "水面反射寬度",
+    "Отраж. воды: высота": "水面反射高度",
+    "SSR-отражения воды": "水面螢幕反射",
+    "Симуляция воды": "水體模擬品質",
+    "Симуляция волн": "水面波浪模擬",
+    "Тесселяция воды": "水面曲面細分",
+    "Сэмплы SSRO": "螢幕空間取樣",
+    "Дальность травы": "草地細節距離",
+    "Дальность детализации объектов": "可視距離",
+    "Дальн. текстур: общая": "紋理距離 (全部)",
+    "Дальн. текст.: выс. мат.": "紋理距離 (高材質)",
+    "Дальн. текст.: ср. мат.": "紋理距離 (中材質)",
+    "Дальн. текст.: низ. мат.": "紋理距離 (低材質)",
+    "Дальн. текстур: здания": "紋理距離 (建築)",
+    "Дальн. текстур: объекты": "紋理距離 (物件)",
+    "Дальн. текстур: HD": "紋理距離 (高畫質)",
+    "Дальн. текст.: отд. HD": "紋理距離 (獨立高清)",
+    "Дальн. текстур: LOD": "紋理距離 (遠景)",
+    "Дальн. текстур: SLOD 1": "紋理距離 (超遠 1)",
+    "Дальн. текстур: SLOD 2": "紋理距離 (超遠 2)",
+    "Дальн. текстур: SLOD 3": "紋理距離 (超遠 3)",
+    "Дальн. текстур: SLOD 4": "紋理距離 (超遠 4)",
+    "Стриминг текстур": "紋理串流載入",
+    "Апгрейдов текстур/кадр": "每幀紋理升級數",
+    "Сдвиг MIP текстур": "紋理層級偏移",
+    "Сдвиг текстур декора": "裝飾紋理降級",
+    "Отсечение мелочей": "小物件剔除閾值",
+    "Резкость (доп.)": "銳化強度 (進階)",
+    "Качество частиц": "粒子品質",
+    "Качество деревьев": "樹木品質",
+    "Кол-во HD-машин": "高精度載具數",
+    "Детализация транспорта": "載具細節偏移",
+    "Текстуры транспорта": "載具紋理上限",
+    "Модели повреждений": "損毀模型",
+    "Текстуры персонажей": "行人紋理上限",
+    "Текстуры аксессуаров": "行人配件紋理",
+    "Текстуры оружия": "武器紋理上限",
+    "Память под волосы": "毛髮記憶體預算",
+    "Симуляция волос": "毛髮模擬品質",
+    "Качество меха": "毛髮顯示品質",
+    "Тесселяция деревьев": "樹木曲面細分",
+    "Тесселяция": "曲面細分",
+    "Качество POM-рельефа": "視差遮蔽品質",
+    "Качество декалей": "貼花品質",
+    "Деформация поверхностей": "深層地表品質",
+    "Сглаживание карты": "地圖反鋸齒",
+    "VRS-затенение": "可變速率著色",
+    "Очереди передачи": "傳輸佇列",
+    "Желаемый FPS": "期望幀率",
+    "Пресет графики": "畫質預設",
+    "Отступ статистики по горизонтали (F9)": "統計資訊水平偏移 (F9)",
+    "Отступ статистики по вертикали (F9)": "統計資訊垂直偏移 (F9)",
+    "Макс. FPS": "最高幀率",
+    "Производительность": "效能",
+    "Сбалансированный": "平衡",
+    "Качество": "畫質",
+    "Свой": "自訂",
+    "Профиль консоли": "主機設定檔",
+    "Базовые пресеты": "內建預設",
+    "Мои пресеты": "我的預設",
+    "Сохранить": "儲存",
+    "Сохранить как новый…": "另存為新預設…",
+    "Сохранить пресет": "儲存預設",
+    "Перезаписать существующий": "覆蓋現有預設",
+    "Переименовать": "重新命名",
+    "Переименовать пресет": "重新命名預設",
+    "Удалить": "刪除",
+    "Название пресета...": "預設名稱...",
+    "Отмена": "取消",
     "Язык и оверлеи (F9 / F10)": "語言與疊加層 (F9 / F10)",
     "Язык": "語言",
     "Статистика при старте (F9)": "啟動時顯示統計 (F9)",
@@ -2423,7 +3771,7 @@ const LANG_SCHEMA = {
     "Непрозрачность статистики (F9)": "統計不透明度 (F9)",
     "Отступ статистики (X)": "統計偏移 (X)",
     "Отступ статистики (Y)": "統計偏移 (Y)",
-    "Память (Memory)": "記憶體",
+    "Память": "記憶體",
     "Бюджет стриминга": "串流預算",
     "Лимит VRAM": "顯存上限",
     "Малая": "迷你",
@@ -2436,10 +3784,13 @@ const LANG_SCHEMA = {
     "Из игры": "遊戲內",
     "Апскейлинг и генерация кадров": "超解析度與畫格生成",
     "Апскейлер": "超分技術",
+    "Лёгкий темпоральный апскейлер для слабых и портативных ПК.": "適用於低階 PC 與掌機的輕量時間超解析度技術。",
     "Режим апскейлера": "超分模式",
     "Пресет DLSS": "DLSS 預設",
     "Метод резкости": "銳化方式",
     "Сила резкости": "銳化強度",
+    "Резкость текстур": "紋理銳度",
+    "0.0 (Макс)": "0.0 (最高)",
     "Генерация кадров": "畫格生成",
     "Генератор кадров": "畫格產生器",
     "Угол Frame Warp": "Frame Warp 範圍",
@@ -2466,11 +3817,12 @@ const LANG_SCHEMA = {
     "Без авто и пешеходов (F4)": "清空街道快捷鍵 (F4)",
     "Экран и частота кадров": "顯示與幀率",
     "Разрешение": "解析度",
+    "По монитору": "符合顯示器",
     "Режим отображения": "顯示模式",
     "Монитор": "顯示器",
     "Лимит FPS": "幀率上限",
     "Вертикальная синхронизация": "垂直同步",
-    "Без разрывов (Tearing)": "無撕裂",
+    "Без разрывов": "無撕裂",
     "Плавный frame pacing": "平滑幀節奏",
     "FPS в фоне": "背景幀率",
     "Мышь": "滑鼠",
@@ -2508,6 +3860,23 @@ const LANG_SCHEMA = {
     "Масштаб разрешения": "解析度縮放",
     "Временное сглаживание": "時間抗鋸齒",
     "Размытие в движении": "動態模糊",
+    "Качество импостеров": "遠景替身品質",
+    "Режим Ray Reconstruction": "光線重建模式",
+    "Пресет Ray Reconstruction": "光線重建預設",
+    "Качество отражений": "反射品質",
+    "Frame Warp + FG": "Frame Warp + FG",
+    "Позиция HUD": "HUD 位置",
+    "По центру": "置中",
+    "По краям": "螢幕邊緣",
+    "Масштаб HUD": "HUD 縮放",
+    "Экспозиция (EV)": "曝光 (EV)",
+    "Яркость сцены HDR (nit)": "HDR 場景亮度 (nit)",
+    "Пиковая яркость HDR": "HDR 峰值亮度",
+    "Вид от первого лица": "第一人稱視角",
+    "Гамма": "伽馬",
+    "Низкое": "低",
+    "Среднее": "中",
+    "Высокое": "高",
     "Масштаб размытия в движении": "動態模糊比例",
     "Предел размытия в движении": "動態模糊上限",
     "Интервал синхронизации": "同步間隔",
@@ -2521,7 +3890,7 @@ const LANG_SCHEMA = {
     "Смещение MIP-уровня текстур": "材質 MIP 偏移",
     "Лимит кэша DirectStorage": "DirectStorage 快取上限",
     "Переопределения": "覆寫設定",
-    "Замена шейдеров (shader-replace)": "著色器替換",
+    "Замена шейдеров": "著色器替換",
     "По умолчанию (выкл.)": "預設 (關)",
     "Качество": "畫質",
     "Баланс": "平衡",
@@ -2564,7 +3933,7 @@ const LANG_SCHEMA = {
     "Быстрый": "快速",
     "Свободный": "自由",
     "Куча шейдеров NVIDIA": "NVIDIA 著色器堆積",
-    "Сначала отсечение (Cull First)": "優先剔除 (Cull First)",
+    "Сначала отсечение": "優先剔除 (Cull First)",
     "Быстрые таблицы кучи": "快速堆積表",
     "Пакетное копирование": "批次複製",
     "Зеркало видов": "視圖鏡像",
@@ -2594,9 +3963,9 @@ const LANG_SCHEMA = {
     "Прозрачность меню (F10)": "選單不透明度 (F10)",
     "Прозрачность статистики (F9)": "統計不透明度 (F9)",
     "Бюджет видеокарты": "顯示卡顯存預算",
-    "Кэш текстур (kept_textures)": "材質快取 (kept_textures)",
+    "Кэш текстур": "材質快取 (kept_textures)",
     "Приоритет VRAM": "顯存優先級",
-    "Половинное разрешение UI (ui_half)": "半解析度 UI (ui_half)",
+    "Половинное разрешение интерфейса": "半解析度 UI (ui_half)",
     "Потоки компиляции": "編譯執行緒數",
     "+ Добавить папку": "+ 新增資料夾",
     "В разделе «Журналы» проверьте, какие моды не загрузились.": "請在「日誌」中查看哪些模組未能載入。",
@@ -2665,7 +4034,7 @@ const LANG_SCHEMA = {
     "Сначала будет создана копия текущих сохранений. Выберите другую папку для поиска.": "將先備份目前存檔，然後選擇要搜尋的其他資料夾。",
     "Создать копию": "建立備份",
     "Состояние": "狀態",
-    "Сохранения и данные (data)": "存檔與資料",
+    "Сохранения и данные": "存檔與資料",
     "Текущая версия": "目前版本",
     "Требуется настройка": "需要設定",
     "Укажите update_repo = owner/repo в options.ini": "請在 options.ini 中設定 update_repo = owner/repo",
@@ -2732,8 +4101,20 @@ function closeDropdown() {
   dd.classList.remove('open');
   ddAnchor = null;
 }
+function isDropdownTarget(target) {
+  return dd.contains(target) || (ddAnchor && (target === ddAnchor || (ddAnchor.contains && ddAnchor.contains(target))));
+}
+document.addEventListener('pointerdown', e => {
+  if (dd.classList.contains('open') && !isDropdownTarget(e.target)) closeDropdown();
+}, true);
 document.addEventListener('click', e => {
-  if (dd.classList.contains('open') && !dd.contains(e.target) && e.target !== ddAnchor) closeDropdown();
+  if (dd.classList.contains('open') && !isDropdownTarget(e.target)) closeDropdown();
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && dd.classList.contains('open')) closeDropdown();
+});
+window.addEventListener('blur', () => {
+  if (dd.classList.contains('open')) closeDropdown();
 });
 document.getElementById('content')?.addEventListener('scroll', () => {
   if (dd.classList.contains('open')) closeDropdown();
@@ -2743,7 +4124,7 @@ window.addEventListener('resize', () => {
 });
 
 function getOutputRes() {
-  const r = S.options.resolution || 'default';
+  const r = S.options.resolution || 'monitor';
   const m = /^(\d+)x(\d+)$/.exec(r);
   if (m) return [Number(m[1]), Number(m[2])];
   const dpr = window.devicePixelRatio || 1;
@@ -2773,13 +4154,7 @@ function formatOptLabel(item, val, rawText) {
 
 function getOpts(item) {
   if (item.key === 'resolution') {
-    const dpr = window.devicePixelRatio || 1;
-    const sw = Math.round(window.screen.width * dpr);
-    const sh = Math.round(window.screen.height * dpr);
-    const nativeVal = `${sw}x${sh}`;
-    if (item.opts.some(([v]) => v === nativeVal)) {
-      return { opts: item.opts.filter(([v]) => v !== 'default'), def: nativeVal };
-    }
+    return { opts: item.opts.filter(([v]) => v !== 'default'), def: item.def };
   }
   return { opts: item.opts, def: item.def };
 }
@@ -2843,8 +4218,8 @@ function renderTabs() {
     const lbl = document.createElement('span');
     lbl.textContent = t.label;
     b.appendChild(lbl);
-    if (t.id === 'system') {
-      const reqMissing = (S.runtimes || []).filter(r => r.status !== 'Verified' && r.id !== 'dlss-nr' && r.id !== 'dlss-nr-compat').length;
+    if (t.id === 'system' && S.initialized) {
+      const reqMissing = (S.runtimes || []).filter(r => r.status !== 'Verified' && isRuntimeRequired(r.id)).length;
       const cnt = (reqMissing > 0 ? 1 : 0)
         + (!S.game_exe_ok ? 1 : 0)
         + (!S.larp_exe_ok ? 1 : 0)
@@ -2881,7 +4256,8 @@ function renderVersionBadge() {
     : L('Проверить обновления', 'Check for updates');
   verEl.onclick = () => {
     openUpdateModal();
-    if (!S.updateChecking && !S.updateInstalling) {
+    const alreadyAvail = S.updateInfo && S.updateInfo.status === 'available' && S.updateInfo.latest;
+    if (!alreadyAvail && !S.updateChecking && !S.updateInstalling) {
       S.updateChecking = true;
       S.updateManual = true;
       renderUpdateModal();
@@ -2968,11 +4344,30 @@ function renderUpdateModal() {
   }
 
   if (upd && upd.status === 'available' && upd.latest) {
-    descEl.textContent = `${L('Доступна новая версия', 'New version available')} v${upd.latest}.`;
+    titleEl.textContent = `${L('Доступна версия', 'Available version')} Tachyon ${upd.latest}`;
+    descEl.innerHTML = '';
+    const p1 = document.createElement('div');
+    p1.textContent = `${L('Установлена версия', 'Installed version')} ${verNow}`;
+    const p2 = document.createElement('div');
+    p2.style.cssText = 'margin-top:8px;opacity:.85;';
+    p2.textContent = L('Tachyon проверит загруженный файл по контрольной сумме SHA-256 перед установкой.', 'Tachyon will verify the downloaded file with SHA-256 before installing.');
+    descEl.append(p1, p2);
+
     notesEl.style.display = 'block';
     notesEl.textContent = (upd.notes && upd.notes.trim()) ? upd.notes.trim() : T('updNoNotes');
+
+    let noteKeep = document.getElementById('upd-keep-note');
+    if (!noteKeep) {
+      noteKeep = document.createElement('div');
+      noteKeep.id = 'upd-keep-note';
+      noteKeep.style.cssText = 'font-size:12.5px;color:#9eb8ce;margin-top:10px;margin-bottom:4px;';
+      notesEl.parentNode.insertBefore(noteKeep, progEl);
+    }
+    noteKeep.style.display = 'block';
+    noteKeep.textContent = L('Настройки, сохранения и кэш шейдеров останутся на месте.', 'Your settings, saves, and shader cache will remain intact.');
+
     actionBtn.style.display = 'inline-flex';
-    actionBtn.textContent = T('updBtn');
+    actionBtn.textContent = L('Обновить и перезапустить', 'Update and restart');
     actionBtn.onclick = () => {
       if (upd.download_url) {
         S.updateInstalling = true;
@@ -2985,7 +4380,10 @@ function renderUpdateModal() {
       }
     };
   } else if (upd && upd.status === 'up_to_date') {
-    descEl.textContent = `${L('Установлена актуальная версия', 'Up to date')} (v${verNow}).`;
+    const keepEl = document.getElementById('upd-keep-note');
+    if (keepEl) keepEl.style.display = 'none';
+    titleEl.textContent = `Tachyon ${verNow}`;
+    descEl.textContent = `${L('Установлена актуальная версия', 'Up to date')} (${verNow}).`;
     notesEl.style.display = (upd.notes && upd.notes.trim()) ? 'block' : 'none';
     if (upd.notes && upd.notes.trim()) notesEl.textContent = upd.notes.trim();
     cancelBtn.textContent = T('supportClose');
@@ -2997,6 +4395,8 @@ function renderUpdateModal() {
       sendIpc({ cmd: 'check_updates' });
     };
   } else if (upd && upd.status === 'error') {
+    const keepEl = document.getElementById('upd-keep-note');
+    if (keepEl) keepEl.style.display = 'none';
     descEl.textContent = `${L('Не удалось проверить', 'Check failed')}: ${upd.error || ''}`;
     notesEl.style.display = 'none';
     actionBtn.style.display = 'inline-flex';
@@ -3007,6 +4407,8 @@ function renderUpdateModal() {
       sendIpc({ cmd: 'check_updates' });
     };
   } else {
+    const keepEl = document.getElementById('upd-keep-note');
+    if (keepEl) keepEl.style.display = 'none';
     descEl.textContent = L('Репозиторий обновлений ещё не настроен (update_repo в options.ini).', 'Update repository is not configured yet (update_repo in options.ini).');
     notesEl.style.display = 'none';
     cancelBtn.textContent = T('supportClose');
@@ -3042,7 +4444,7 @@ function renderChangelogModal() {
   const listEl = document.getElementById('chg-modal-list');
   const closeBtn = document.getElementById('chg-btn-close');
   titleEl.textContent = T('chgTitle');
-  closeBtn.textContent = T('supportClose');
+  closeBtn.title = T('supportClose');
   closeBtn.onclick = () => modal.classList.remove('open');
   modal.onclick = e => { if (e.target === modal) modal.classList.remove('open'); };
   listEl.innerHTML = '';
@@ -3109,10 +4511,14 @@ function syncStatusPill() {
   const pill = document.getElementById('status-pill');
   const st = document.getElementById('status-text');
   if (!S.initialized) {
-    if (pill) pill.className = 'status-pill';
+    if (pill) {
+      pill.className = 'status-pill';
+      pill.style.display = 'none';
+    }
     if (st) st.textContent = '';
     return;
   }
+  if (pill) pill.style.display = '';
   if (S.launch_state === 'idle') {
     const ok = isSystemReady();
     if (pill) {
@@ -3293,10 +4699,245 @@ function buildSetupGuideCard() {
 function renderContent() {
   const root = document.getElementById('content');
   root.innerHTML = '';
+  if (!S.initialized) return;
 
   if (S.tab === 'settings') {
     const setupCard = buildSetupGuideCard();
     if (setupCard) root.appendChild(setupCard);
+
+    const activePreset = detectActivePreset();
+    const userPresets = S.user_presets || [];
+    const activeUserId = activePreset.startsWith('user:') ? activePreset.slice(5) : null;
+    const activeUserPreset = activeUserId ? userPresets.find(u => u.id === activeUserId) : null;
+
+    const openPresetModal = (title, initialVal, onSubmit) => {
+      const bg = document.createElement('div');
+      bg.className = 'preset-modal-bg';
+      const box = document.createElement('div');
+      box.className = 'preset-modal';
+      const h = document.createElement('h3');
+      h.textContent = title;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = initialVal || '';
+      inp.placeholder = L('Название пресета...', 'Preset name...');
+      const foot = document.createElement('div');
+      foot.className = 'preset-modal-foot';
+      const cancel = document.createElement('button');
+      cancel.className = 't-btn';
+      cancel.textContent = L('Отмена', 'Cancel');
+      const ok = document.createElement('button');
+      ok.className = 't-btn primary';
+      ok.textContent = L('Сохранить', 'Save');
+      const close = () => bg.remove();
+      const submit = () => {
+        const val = inp.value.trim();
+        if (!val) return;
+        close();
+        onSubmit(val);
+      };
+      cancel.onclick = close;
+      ok.onclick = submit;
+      bg.onclick = e => { if (e.target === bg) close(); };
+      inp.onkeydown = e => { if (e.key === 'Enter') submit(); else if (e.key === 'Escape') close(); };
+      foot.append(cancel, ok);
+      box.append(h, inp, foot);
+      bg.appendChild(box);
+      document.body.appendChild(bg);
+      setTimeout(() => { inp.focus(); inp.select(); }, 0);
+    };
+
+    const saveAsModal = (defName) => openPresetModal(
+      L('Сохранить пресет', 'Save preset'),
+      defName,
+      val => {
+        const dup = userPresets.find(u => u.name.toLowerCase() === val.toLowerCase());
+        sendIpc({ cmd: 'save_user_preset', name: val, overwrite_id: dup ? dup.id : null });
+      }
+    );
+
+    const pHead = document.createElement('div');
+    pHead.className = 'preset-head';
+
+    const allItems = [
+      ...PRESETS.filter(p => p.id !== 'custom').map(p => ({ id: p.id, label: L(p.label, p.labelEn), user: false })),
+      ...userPresets.map(u => ({ id: 'user:' + u.id, label: u.name, user: true, uid: u.id })),
+    ];
+    const curIdx = allItems.findIndex(x => x.id === activePreset);
+
+    const pStepper = document.createElement('div');
+    pStepper.className = 'stepper';
+    const pPrev = document.createElement('button');
+    pPrev.textContent = '‹';
+    pPrev.onclick = () => {
+      if (!allItems.length) return;
+      const ni = curIdx >= 0 ? (curIdx - 1 + allItems.length) % allItems.length : 0;
+      const item = allItems[ni];
+      if (item.user) sendIpc({ cmd: 'apply_user_preset', id: item.uid });
+      else sendIpc({ cmd: 'apply_preset', profile: item.id });
+    };
+    const pVal = document.createElement('button');
+    pVal.className = 'val';
+    const pValText = document.createElement('span');
+    pValText.textContent = activeUserPreset ? activeUserPreset.name : getPresetDisplayName(activePreset);
+    const pCaret = document.createElement('span');
+    pCaret.style.cssText = 'opacity:.6;font-size:11px;';
+    pCaret.textContent = '▾';
+    pVal.append(pValText, pCaret);
+
+    const pNext = document.createElement('button');
+    pNext.textContent = '›';
+    pNext.onclick = () => {
+      if (!allItems.length) return;
+      const ni = curIdx >= 0 ? (curIdx + 1) % allItems.length : 0;
+      const item = allItems[ni];
+      if (item.user) sendIpc({ cmd: 'apply_user_preset', id: item.uid });
+      else sendIpc({ cmd: 'apply_preset', profile: item.id });
+    };
+    pStepper.append(pPrev, pVal, pNext);
+
+    pVal.onclick = e => {
+      e.stopPropagation();
+      if (ddAnchor === pVal && dd.classList.contains('open')) { closeDropdown(); return; }
+      ddAnchor = pVal;
+      dd.innerHTML = '';
+
+      const h1 = document.createElement('div');
+      h1.className = 'dd-head';
+      h1.textContent = L('Базовые пресеты', 'Built-in presets');
+      dd.appendChild(h1);
+      PRESETS.filter(p => p.id !== 'custom').forEach(p => {
+        const b = document.createElement('button');
+        if (activePreset === p.id) b.className = 'current';
+        const sp = document.createElement('span');
+        sp.textContent = L(p.label, p.labelEn);
+        b.appendChild(sp);
+        b.onclick = () => { closeDropdown(); sendIpc({ cmd: 'apply_preset', profile: p.id }); };
+        dd.appendChild(b);
+      });
+
+      if (userPresets.length > 0) {
+        const sep1 = document.createElement('div');
+        sep1.className = 'dd-sep';
+        dd.appendChild(sep1);
+
+        const h2 = document.createElement('div');
+        h2.className = 'dd-head';
+        h2.textContent = L('Мои пресеты', 'User presets');
+        dd.appendChild(h2);
+
+        userPresets.forEach(up => {
+          const row = document.createElement('div');
+          row.className = 'dd-user-row';
+          const b = document.createElement('button');
+          b.className = 'dd-main' + (activeUserId === up.id ? ' current' : '');
+          const sp = document.createElement('span');
+          sp.textContent = up.name;
+          b.appendChild(sp);
+          b.onclick = () => { closeDropdown(); sendIpc({ cmd: 'apply_user_preset', id: up.id }); };
+
+          const ren = document.createElement('button');
+          ren.className = 'dd-icon';
+          ren.textContent = '✎';
+          ren.title = L('Переименовать', 'Rename');
+          ren.onclick = ev => {
+            ev.stopPropagation();
+            closeDropdown();
+            openPresetModal(L('Переименовать пресет', 'Rename preset'), up.name, val => sendIpc({ cmd: 'rename_user_preset', id: up.id, new_name: val }));
+          };
+
+          const del = document.createElement('button');
+          del.className = 'dd-icon del';
+          del.textContent = '✕';
+          del.title = L('Удалить', 'Delete');
+          del.onclick = ev => { ev.stopPropagation(); closeDropdown(); sendIpc({ cmd: 'delete_user_preset', id: up.id }); };
+
+          row.append(b, ren, del);
+          dd.appendChild(row);
+        });
+      }
+
+      const rect = pVal.getBoundingClientRect();
+      dd.style.minWidth = Math.max(rect.width + 60, 260) + 'px';
+      dd.classList.add('open');
+      const dw = dd.offsetWidth, dh = dd.offsetHeight;
+      let left = rect.left;
+      let top = rect.bottom + 6;
+      if (top + dh > window.innerHeight - 12) top = rect.top - dh - 6;
+      if (left + dw > window.innerWidth - 12) left = window.innerWidth - dw - 12;
+      dd.style.left = Math.max(12, left) + 'px';
+      dd.style.top = Math.max(12, top) + 'px';
+    };
+
+    const actions = document.createElement('div');
+    actions.className = 'preset-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.id = 'preset-save-btn';
+    const isSavedFlash = !!(S._presetSavedUntil && Date.now() < S._presetSavedUntil);
+    saveBtn.className = 't-btn icon-btn' + (isSavedFlash ? ' saved' : '');
+    saveBtn.title = L('Сохранить пресет', 'Save preset');
+    saveBtn.innerHTML = isSavedFlash ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 9 17 20 6"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
+    saveBtn.onclick = e => {
+      e.stopPropagation();
+      if (ddAnchor === saveBtn && dd.classList.contains('open')) { closeDropdown(); return; }
+      ddAnchor = saveBtn;
+      dd.innerHTML = '';
+
+      if (activeUserPreset) {
+        const bCur = document.createElement('button');
+        bCur.textContent = L('Сохранить', 'Save') + ' «' + activeUserPreset.name + '»';
+        bCur.onclick = () => {
+          closeDropdown();
+          sendIpc({ cmd: 'save_user_preset', name: activeUserPreset.name, overwrite_id: activeUserPreset.id });
+        };
+        dd.appendChild(bCur);
+      }
+
+      const bNew = document.createElement('button');
+      bNew.textContent = L('Сохранить как новый…', 'Save as new…');
+      bNew.onclick = () => {
+        closeDropdown();
+        saveAsModal(activeUserPreset ? activeUserPreset.name : '');
+      };
+      dd.appendChild(bNew);
+
+      if (userPresets.length > 0 && (!activeUserPreset || userPresets.length > 1)) {
+        const sep = document.createElement('div');
+        sep.className = 'dd-sep';
+        dd.appendChild(sep);
+        const h = document.createElement('div');
+        h.className = 'dd-head';
+        h.textContent = L('Перезаписать существующий', 'Overwrite existing');
+        dd.appendChild(h);
+        userPresets.forEach(up => {
+          if (activeUserPreset && up.id === activeUserPreset.id) return;
+          const b = document.createElement('button');
+          b.textContent = up.name;
+          b.onclick = () => {
+            closeDropdown();
+            sendIpc({ cmd: 'save_user_preset', name: up.name, overwrite_id: up.id });
+          };
+          dd.appendChild(b);
+        });
+      }
+
+      const rect = saveBtn.getBoundingClientRect();
+      dd.style.minWidth = '220px';
+      dd.classList.add('open');
+      const dw = dd.offsetWidth, dh = dd.offsetHeight;
+      let left = rect.right - dw;
+      let top = rect.bottom + 6;
+      if (top + dh > window.innerHeight - 12) top = rect.top - dh - 6;
+      if (left < 12) left = 12;
+      dd.style.left = left + 'px';
+      dd.style.top = Math.max(12, top) + 'px';
+    };
+    actions.appendChild(saveBtn);
+
+    pHead.append(pStepper, actions);
+    root.appendChild(pHead);
+
     const top = document.createElement('div');
     top.className = 'quick-row';
     top.style.justifyContent = 'space-between';
@@ -3336,7 +4977,7 @@ function renderContent() {
     if (item.key.startsWith('neural_rendering_') && (S.options.neural_rendering || 'off') !== 'on') {
       return true;
     }
-    if (item.key === 'frame_warp_reach' && (S.options.frame_warp || 'off') !== 'on') {
+    if ((item.key === 'frame_warp_reach' || item.key === 'frame_warp_with_fg') && (S.options.frame_warp || 'off') !== 'on') {
       return true;
     }
     if (item.key === 'rt_ultra' && (S.options.rt_experimental || 'off') !== 'on') {
@@ -3351,18 +4992,6 @@ function renderContent() {
     const prevRoot = root;
     const target = container;
     if (!q && S.settingsTab === 'graphics') {
-      const activePreset = detectActivePreset();
-      const bar = document.createElement('div');
-      bar.className = 'preset-bar';
-      PRESETS.forEach(p => {
-        const pill = document.createElement('button');
-        pill.className = 'preset-pill' + (activePreset === p.id ? ' active' : '');
-        pill.textContent = L(p.label, p.labelEn);
-        pill.onclick = () => sendIpc({ cmd: 'apply_preset', profile: p.id });
-        bar.appendChild(pill);
-      });
-      target.appendChild(bar);
-
       const conRow = document.createElement('div');
       conRow.className = 'row';
       const conLbl = document.createElement('div');
@@ -3388,7 +5017,7 @@ function renderContent() {
       target.appendChild(pathRow(L('Ядро Tachyon', 'Tachyon Core'), S.larp_exe_path || (S.root_dir + '\\bin\\tachyon.exe'), [
         [L('Изменить', 'Change'), () => sendIpc({ cmd: 'pick_location', kind: 'larp' })],
       ]));
-      target.appendChild(pathRow(L('Сохранения и данные (data)', 'Saves & data'), S.data_dir, [
+      target.appendChild(pathRow(L('Сохранения и данные', 'Saves & data'), S.data_dir, [
         [L('Изменить', 'Change'), () => sendIpc({ cmd: 'pick_location', kind: 'data' })],
       ]));
       target.appendChild(pathRow(L('Папка кэша шейдеров', 'Shader cache folder'), S.cache_dir, [
@@ -3494,7 +5123,13 @@ function renderContent() {
           prev.onclick = () => setOpt(item.key, opts[(idx - 1 + opts.length) % opts.length][0]);
           const valBtn = document.createElement('button');
           valBtn.className = 'val';
-          valBtn.textContent = formatOptLabel(item, opts[idx][0], opts[idx][1]);
+          const valSpan = document.createElement('span');
+          valSpan.className = 'val-text';
+          valSpan.textContent = formatOptLabel(item, opts[idx][0], opts[idx][1]);
+          const valCaret = document.createElement('span');
+          valCaret.className = 'val-caret';
+          valCaret.textContent = '▾';
+          valBtn.append(valSpan, valCaret);
           valBtn.onclick = e => { e.stopPropagation(); openDropdown(valBtn, item, cur); };
           const next = document.createElement('button');
           next.textContent = '›';
@@ -4017,19 +5652,23 @@ function renderContent() {
       const btns = document.createElement('div');
       btns.className = 'quick-row';
       [
-        [T('refresh'), () => { S.log_cleared_at = 0; renderLogPre(); sendIpc({ cmd: 'refresh_logs' }); }],
-        [T('copy'), () => {
+        [T('refresh'), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>', () => { S.log_cleared_at = 0; renderLogPre(); sendIpc({ cmd: 'refresh_logs' }); }],
+        [T('copy'), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>', b => {
           const rows = Array.from(document.querySelectorAll('#log-console .log-row'));
           const txt = rows.map(r => r.textContent).join('\n');
           navigator.clipboard?.writeText(txt);
+          b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 9 17 20 6"/></svg>';
+          clearTimeout(b._t);
+          b._t = setTimeout(() => { b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'; }, 1400);
         }],
-        [T('clear'), () => { S.log_cleared_at = (S.log_tail || '').length; renderLogPre(); }],
-        [T('openLog'), () => sendIpc({ cmd: 'open_path', target: 'log' })],
-      ].forEach(([label, fn]) => {
+        [T('clear'), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>', () => { S.log_cleared_at = (S.log_tail || '').length; renderLogPre(); }],
+        [T('openLog'), null, () => sendIpc({ cmd: 'open_path', target: 'log' })],
+      ].forEach(([label, icon, fn]) => {
         const b = document.createElement('button');
-        b.className = 'btn-sec';
-        b.textContent = label;
-        b.onclick = fn;
+        b.className = icon ? 'btn-sec icon-only' : 'btn-sec';
+        if (icon) { b.innerHTML = icon; b.title = label; }
+        else { b.textContent = label; }
+        b.onclick = () => fn(b);
         btns.appendChild(b);
       });
       foot.append(autoWrap, btns);
@@ -4178,7 +5817,7 @@ function renderContent() {
       const meta = document.createElement('div');
       meta.className = 'path-meta';
       const extra = rt.missing.length ? ` · ${L('Нет', 'Missing')}: ${rt.missing.join(', ')}` : rt.mismatched.length ? ` · SHA-256: ${rt.mismatched.join(', ')}` : '';
-      meta.innerHTML = `<div class="path-name">${rt.title}</div><div class="path-val">${rt.detail}${extra}</div>`;
+      meta.innerHTML = `<div class="path-name">${rt.title}</div><div class="path-val">${S_TR(rt.detail)}${extra}</div>`;
 
       const right = document.createElement('div');
       right.className = 'quick-row';
@@ -4365,7 +6004,7 @@ function renderFooterBar() {
     supBtn.onclick = () => {
       if (supTitle) supTitle.textContent = T('supportTitle');
       if (supBody) supBody.textContent = T('supportSoon');
-      if (supClose) supClose.textContent = T('supportClose');
+      if (supClose) supClose.title = T('supportClose');
       const supList = document.getElementById('support-list');
       if (supList) {
         const wallets = [
@@ -4424,15 +6063,16 @@ function renderFooterBar() {
           const copyBtn = document.createElement('button');
           copyBtn.className = 'sup-copy';
           copyBtn.type = 'button';
-          copyBtn.textContent = T('copy');
+          copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+          copyBtn.title = T('copy');
           copyBtn.onclick = () => {
             const done = () => {
               copyBtn.classList.add('copied');
-              copyBtn.textContent = `✓ ${T('supportCopied')}`;
+              copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 9 17 20 6"/></svg>';
               clearTimeout(copyBtn._t);
               copyBtn._t = setTimeout(() => {
                 copyBtn.classList.remove('copied');
-                copyBtn.textContent = T('copy');
+                copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
               }, 1600);
             };
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -4471,13 +6111,6 @@ function renderFooterBar() {
     btn.style.boxShadow = '';
     btn.onclick = () => {
       if (running) {
-        if (supBtn) {
-          supBtn.classList.remove('pulse');
-          void supBtn.offsetWidth;
-          supBtn.classList.add('pulse');
-          clearTimeout(supBtn._pulseTimer);
-          supBtn._pulseTimer = setTimeout(() => supBtn.classList.remove('pulse'), 1500);
-        }
         sendIpc({ cmd: 'stop' });
       } else if (!S.game_exe_ok) {
         S.tab = 'system';
@@ -4529,6 +6162,25 @@ document.addEventListener('click', e => {
   }
 });
 
+
+window.__onPresetSaved = () => {
+  S._presetSavedUntil = Date.now() + 1600;
+  const btn = document.getElementById('preset-save-btn');
+  if (btn) {
+    btn.classList.add('saved');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 9 17 20 6"/></svg>';
+  }
+  clearTimeout(S._presetSavedTimer);
+  S._presetSavedTimer = setTimeout(() => {
+    S._presetSavedUntil = 0;
+    const b = document.getElementById('preset-save-btn');
+    if (b) {
+      b.classList.remove('saved');
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
+    }
+  }, 1600);
+};
+
 window.__onInit = payload => {
   S.initialized = true;
   Object.assign(S, payload);
@@ -4536,6 +6188,11 @@ window.__onInit = payload => {
   renderSysCard();
   renderFooterBar();
   renderContent();
+  const bs = document.getElementById('boot-screen');
+  if (bs) {
+    bs.classList.add('done');
+    setTimeout(() => bs.remove(), 260);
+  }
 };
 window.__onUpdateInfo = info => {
   const wasManual = !!S.updateManual;
@@ -4724,7 +6381,6 @@ function boot() {
       S.options = Object.assign({}, window.__INIT_OPTIONS);
     }
     renderTabs();
-    renderSysCard();
     renderFooterBar();
     renderContent();
     sendIpc({ cmd: 'init' });

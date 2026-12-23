@@ -260,6 +260,28 @@ const PACKAGES: &[Package] = &[
         ],
     },
     Package {
+        id: "dittosr",
+        title: "DittoSR 0.7.1",
+        detail: "Лёгкий темпоральный апскейлер для слабых и портативных ПК.",
+        folder: "dittosr",
+        source: Source::Archive {
+            url: "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip",
+            pin: None,
+        },
+        members: &[
+            Member::new(
+                "amd_fidelityfx_dx12.dll",
+                "DittoSR/build/amd_fidelityfx_dx12.dll",
+                "9D422A80EAC355E638AD35A0D8FD499B590D1BF05D6190ED8FFCFDFE415489A2",
+            ),
+            Member::new(
+                "dittosr.ini",
+                "DittoSR/dittosr.ini",
+                "538C87ACE4079B18CB2C8E8FD6C33C8F4E1FF88BAB93CD1A54677241FB2C49B6",
+            ),
+        ],
+    },
+    Package {
         id: "streamline",
         title: "NVIDIA Streamline 2.14.16",
         detail: "DLSS Frame Generation и NVIDIA Reflex.",

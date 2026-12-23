@@ -290,6 +290,19 @@ impl InfoCard {
     }
 }
 
+pub(super) fn choice_window(view: &SettingsView) -> (usize, usize) {
+    let total = view.choices.len();
+    let max_vis = ((FOOT.y - LEAD.bottom() - 24.0) / 34.0).floor().max(1.0) as usize;
+    let vis = total.min(max_vis);
+    let cur = view.choosing.unwrap_or(0).min(total.saturating_sub(1));
+    let start = if total <= vis {
+        0
+    } else {
+        cur.saturating_sub(vis / 2).min(total - vis)
+    };
+    (start, vis)
+}
+
 /// The Lumen dropdown under the selected row while a value list is open.
 fn choice_popup(view: &SettingsView) -> Option<Rect> {
     let _ = view.choosing?;
@@ -297,14 +310,17 @@ fn choice_popup(view: &SettingsView) -> Option<Rect> {
     let list = List::new(view);
     let (_, row, _) = list.visible_rows().find(|(i, _, _)| *i == view.selected)?;
     let control = control_rect(&setting.control, row.center().y);
-    let height = 8.0 + view.choices.len() as f32 * 34.0;
+    let (_, vis) = choice_window(view);
+    let height = 8.0 + vis as f32 * 34.0;
     let width = control.width.max(236.0);
     let mut y = row.bottom() + 4.0;
     if y + height > FOOT.y - 8.0 {
-        y = row.y - height - 4.0;
-    }
-    if y < LEAD.bottom() + 2.0 {
-        y = row.bottom() + 4.0;
+        let above = row.y - height - 4.0;
+        y = if above >= LEAD.bottom() + 2.0 {
+            above
+        } else {
+            (FOOT.y - 8.0 - height).max(LEAD.bottom() + 2.0)
+        };
     }
     Some(Rect::new(control.right() - width, y, width, height))
 }
@@ -314,8 +330,9 @@ pub(super) fn choice_index_at(view: &SettingsView, at: Point) -> Option<usize> {
     if !rect.contains(at) {
         return None;
     }
+    let (start, vis) = choice_window(view);
     let i = ((at.y - rect.y - 4.0) / 34.0).floor() as isize;
-    (i >= 0 && (i as usize) < view.choices.len()).then_some(i as usize)
+    (i >= 0 && (i as usize) < vis).then_some(start + i as usize)
 }
 
 pub(super) fn choice_rect(view: &SettingsView) -> Option<Rect> {

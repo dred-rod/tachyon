@@ -307,6 +307,76 @@ pub(super) const STARTS: &[Start] = &[
         ],
         first: None,
     },
+    Start {
+        key: "dlss_preset",
+        store: Store::Menu,
+        values: &[
+            ("default", "menu.value.auto"),
+            ("m", "Preset M"), ("l", "Preset L"), ("k", "Preset K"), ("j", "Preset J"),
+            ("e", "Preset E"), ("d", "Preset D"), ("c", "Preset C"), ("b", "Preset B"), ("a", "Preset A"),
+        ],
+        first: Some("LARP_DLSS_PRESET"),
+    },
+    Start {
+        key: "xess_fg",
+        store: Store::Menu,
+        values: &[("off", "menu.choice.off"), ("2", "2×"), ("3", "3×"), ("4", "4×")],
+        first: Some("LARP_XESS_FG"),
+    },
+    Start {
+        key: "tiled_shadows",
+        store: Store::Menu,
+        values: &[("default", "menu.value.auto"), ("stripped", "Stripped"), ("pairs", "Pairs"), ("all", "All")],
+        first: Some("LARP_TILED_SHADOWS"),
+    },
+    Start {
+        key: "hair_tile_shadows",
+        store: Store::Menu,
+        values: &[("on", "menu.choice.on"), ("off", "menu.choice.off")],
+        first: Some("LARP_HAIR_TILE_SHADOWS"),
+    },
+    Start {
+        key: "aniso_16",
+        store: Store::Menu,
+        values: &[("on", "menu.choice.on"), ("off", "menu.choice.off")],
+        first: Some("LARP_ANISO_16"),
+    },
+    Start {
+        key: "monitor",
+        store: Store::Menu,
+        values: &[("primary", "look.monitor.primary"), ("1", "1"), ("2", "2")],
+        first: Some("LARP_MONITOR"),
+    },
+    Start {
+        key: "vsync",
+        store: Store::Menu,
+        values: &[("off", "menu.choice.off"), ("on", "menu.choice.on")],
+        first: Some("LARP_VSYNC"),
+    },
+    Start {
+        key: "no_tearing",
+        store: Store::Menu,
+        values: &[("default", "menu.value.auto"), ("on", "menu.choice.on"), ("off", "menu.choice.off")],
+        first: Some("LARP_NO_TEARING"),
+    },
+    Start {
+        key: "hdr_auto",
+        store: Store::Menu,
+        values: &[("on", "menu.choice.on"), ("off", "menu.choice.off")],
+        first: None,
+    },
+    Start {
+        key: "hdr_tonemap",
+        store: Store::Menu,
+        values: &[("renodrt", "RenoDRT"), ("aces", "ACES"), ("off", "menu.choice.off")],
+        first: None,
+    },
+    Start {
+        key: "hdr_max_nits",
+        store: Store::Menu,
+        values: &[("display", "Display"), ("400", "400 nit"), ("600", "600 nit"), ("1000", "1000 nit")],
+        first: None,
+    },
 ];
 
 pub(super) fn start(key: &str) -> Option<usize> {
@@ -494,6 +564,9 @@ pub(super) fn kept(o: &Start) -> bool {
 
 /// Whether what goes first (the environment, the command line) fixes the option.
 pub(super) fn fixed(i: usize) -> bool {
+    if STARTS[i].key == "display_mode" {
+        return false;
+    }
     match STARTS[i].first {
         Some(first) if first.starts_with("--") => std::env::args().any(|a| a == first || a.starts_with(&format!("{first}="))),
         Some(var) => fixed_by_user(var),

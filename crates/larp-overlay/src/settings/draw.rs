@@ -129,12 +129,14 @@ fn choices(c: &mut Canvas, t: &Theme, view: &SettingsView) {
     c.outline(rect, 12.0, 1.0, t.line_strong);
     let style = TextStyle::new(Face::SemiBold, 13.5);
     let badge_style = TextStyle::new(Face::Bold, 9.5);
-    for (i, raw_label) in view.choices.iter().enumerate() {
+    let (start, vis) = super::layout::choice_window(view);
+    for (slot, i) in (start..start + vis).enumerate() {
+        let raw_label = &view.choices[i];
         let (label, is_default) = match raw_label.strip_suffix("\x00default") {
             Some(clean) => (clean, true),
             None => (raw_label.as_str(), false),
         };
-        let row = Rect::new(rect.x + 5.0, rect.y + 4.0 + i as f32 * 34.0, rect.width - 10.0, 32.0);
+        let row = Rect::new(rect.x + 5.0, rect.y + 4.0 + slot as f32 * 34.0, rect.width - 10.0, 32.0);
         let current = view.choosing == Some(i);
         if current {
             c.rounded(row, 8.0, t.surface);

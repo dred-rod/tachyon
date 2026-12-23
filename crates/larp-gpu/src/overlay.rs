@@ -650,7 +650,7 @@ fn raster_top_glass(panel: &Panel, scale: f32) -> Picture {
 
     let bar = Rect::new(20.0, 42.0, w - 40.0, 4.0);
     c.rounded(bar, 2.0, Rgb::hex(0x162030));
-    if fill_ratio > 0.0 {
+    let fw = if fill_ratio > 0.0 {
         let fw = (bar.width * fill_ratio).max(4.0).min(bar.width);
         let lerp = |a: Rgb, b: Rgb, t: f32| {
             Rgb([
@@ -673,10 +673,19 @@ fn raster_top_glass(panel: &Panel, scale: f32) -> Picture {
             };
             c.fill(Rect::new(sx, bar.y, sw, bar.height), col);
         }
-        let tip = Point::new(bar.x + fw, bar.y + bar.height / 2.0);
-        c.glow(tip, 7.0, Rgb::hex(0x64d2ff), 0.55);
-        c.circle(tip, 2.5, Rgb::hex(0xffffff));
-    }
+        fw
+    } else {
+        0.0
+    };
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let phase = (ms % 1100) as f32 / 1100.0;
+    let pulse = 0.28 + 0.72 * (0.5 - 0.5 * (phase * std::f32::consts::TAU).cos());
+    let tip = Point::new(bar.x + fw, bar.y + bar.height / 2.0);
+    c.glow(tip, 11.5, Rgb::hex(0x389bff), 0.9 * pulse);
+    c.circle(tip, 1.9, Rgb::hex(0xffffff));
 
     let out = c.finish(rad);
     let rgba: Vec<[u8; 4]> = out

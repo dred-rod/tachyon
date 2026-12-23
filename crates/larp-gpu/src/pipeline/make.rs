@@ -1773,7 +1773,7 @@ fn progress() {
         let mut last_commit_sample = Instant::now();
         let mut commit_warning_active = false;
         loop {
-            std::thread::sleep(Duration::from_millis(250));
+            std::thread::sleep(Duration::from_millis(if shown.is_some() { 80 } else { 250 }));
             if last_commit_sample.elapsed() >= COMMIT_SAMPLE_INTERVAL {
                 last_commit_sample = Instant::now();
                 if let Some(commit) = SystemCommit::sample() {
@@ -1829,7 +1829,7 @@ fn progress() {
                 if shown.take().is_some() {
                     crate::overlay::hide_top();
                 }
-            } else if (hold || of >= SHOWN_FROM) && shown != Some((made, of, loading_cache)) {
+            } else if hold || of >= SHOWN_FROM {
                 shown = Some((made, of, loading_cache));
                 crate::overlay::show_at_top(progress_panel(made, of, loading_cache));
             }

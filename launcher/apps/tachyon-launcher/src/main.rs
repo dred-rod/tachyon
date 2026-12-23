@@ -59,6 +59,17 @@ struct ModEntry {
     size_kb: u64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+struct UserPresetInfo {
+    id: String,
+    name: String,
+    updated_at: u64,
+    console_profile: String,
+    upscaler: String,
+    upscaler_mode: String,
+    resolution: String,
+}
+
 #[derive(Debug, Serialize)]
 struct InitPayload {
     version: String,
@@ -77,6 +88,7 @@ struct InitPayload {
     cpu_threads: usize,
     os_name: String,
     options: HashMap<String, String>,
+    user_presets: Vec<UserPresetInfo>,
     log_tail: String,
     env_preview: String,
     saves: SavesInfo,
@@ -97,6 +109,10 @@ enum IpcCmd {
     SetOption { key: String, value: String },
     ApplyPreset { profile: String },
     ApplyConsoleProfile { console: String },
+    SaveUserPreset { name: String, overwrite_id: Option<String> },
+    ApplyUserPreset { id: String },
+    RenameUserPreset { id: String, new_name: String },
+    DeleteUserPreset { id: String },
     PickGameDir,
     PickLocation { kind: String },
     Play { profile: Option<String> },
@@ -355,47 +371,46 @@ fn fetch_releases_list(agent: &ureq::Agent, api_url: &str, current: &str) -> Res
     }
 }
 
-fn spawn_changelog_fetch(root: &Path, proxy: &EventLoopProxy<UserEvent>) {
-    let root_u = root.to_path_buf();
-    let proxy_u = proxy.clone();
-    thread::spawn(move || {
-        let current = env!("CARGO_PKG_VERSION").to_string();
-        let opts = read_options(&root_u.join("options.ini"));
-        let repo_raw = opts
-            .get("update_repo")
-            .map(String::as_str)
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| option_env!("TACHYON_UPDATE_REPO"))
-            .unwrap_or("dred-rod/tachyon");
-        let res = if let Some(repo) = normalize_github_repo(repo_raw) {
-            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(6)).build();
-            let endpoints = [
-                format!("https://api.github.com/repos/{repo}/releases?per_page=10"),
-                format!("https://git.gtahub.st/api/v1/repos/{repo}/releases?limit=10"),
-            ];
-            let mut out = None;
-            let mut last_err = None;
-            for url in &endpoints {
-                match fetch_releases_list(&agent, url, &current) {
-                    Ok(items) if !items.is_empty() => {
-                        out = Some(items);
-                        break;
-                    }
-                    Ok(_) => out = Some(Vec::new()),
-                    Err(e) => last_err = Some(e),
+fn parse_changelog_md(raw: &str) -> Vec<ReleaseEntry> {
+    let mut items = Vec::new();
+    let mut cur_tag: Option<String> = None;
+    let mut cur_date = String::new();
+    let mut cur_lines: Vec<&str> = Vec::new();
+    let flush = |items: &mut Vec<ReleaseEntry>, tag: &mut Option<String>, date: &mut String, lines: &mut Vec<&str>| {
+        if let Some(t) = tag.take() {
+            let notes = lines.join("\n").trim().to_string();
+            items.push(ReleaseEntry { tag: t, date: std::mem::take(date), notes });
+        }
+        lines.clear();
+    };
+    for line in raw.lines() {
+        if let Some(rest) = line.strip_prefix("## ") {
+            let trimmed = rest.trim();
+            if let Some((tag_part, date_part)) = trimmed.split_once('(') {
+                if tag_part.trim().starts_with('v') {
+                    flush(&mut items, &mut cur_tag, &mut cur_date, &mut cur_lines);
+                    cur_tag = Some(tag_part.trim().to_string());
+                    cur_date = date_part.trim_end_matches(')').trim().to_string();
+                    continue;
                 }
             }
-            match out {
-                Some(items) => ChangelogResult { ok: true, items, error: None },
-                None => ChangelogResult { ok: false, items: Vec::new(), error: last_err },
-            }
-        } else {
-            ChangelogResult { ok: false, items: Vec::new(), error: Some("Update repo is not configured".to_string()) }
-        };
-        if let Ok(json) = serde_json::to_string(&res) {
-            send_js(&proxy_u, format!("window.__onChangelog({json})"));
         }
-    });
+        if cur_tag.is_some() {
+            cur_lines.push(line);
+        }
+    }
+    flush(&mut items, &mut cur_tag, &mut cur_date, &mut cur_lines);
+    items
+}
+
+fn spawn_changelog_fetch(root: &Path, proxy: &EventLoopProxy<UserEvent>) {
+    let disk = fs::read_to_string(root.join("CHANGELOG.md")).ok();
+    let raw = disk.as_deref().unwrap_or(include_str!("../../../../CHANGELOG.md"));
+    let items = parse_changelog_md(raw);
+    let res = ChangelogResult { ok: true, items, error: None };
+    if let Ok(json) = serde_json::to_string(&res) {
+        send_js(proxy, format!("window.__onChangelog({json})"));
+    }
 }
 
 fn emit_update_progress(proxy: &EventLoopProxy<UserEvent>, p: &UpdateProgress) {
@@ -911,6 +926,113 @@ fn detect_gpu() -> (String, f64, u64) {
     ("GPU".to_string(), 0.0, 0)
 }
 
+const GAME_SETTINGS_KEYS: &[&str] = &[
+    "texture_detail",
+    "crowd_density",
+    "traffic_density",
+    "upscaler_mode",
+    "upscaler_sharpening",
+    "frame_generator",
+    "frame_generation",
+    "first_person",
+    "language",
+    "scaling_mode",
+    "taa",
+    "motion_blur",
+    "motion_blur_scale",
+    "motion_blur_limit",
+    "sync_interval",
+    "async_compute_enabled",
+    "texture_bias",
+    "reflex",
+    "frame_warp",
+    "aniso_16",
+    "depth_of_field",
+    "vignette",
+    "aim_vignette",
+    "rt_ultra",
+    "reflection_quality",
+    "imposter_quality",
+    "directional_shadow_quality",
+    "local_shadow_quality",
+    "rt_directional_shadows",
+    "rt_local_shadows",
+    "rt_lod_light_shadows",
+    "rt_dynamic_shadows",
+    "bvh_quality",
+    "directional_screen_space_shadow_quality",
+    "world_height_shadow_quality",
+    "shadow_alpha_shadow_quality",
+    "shadow_alpha_tinted_shadows",
+    "shadow_grass_shadows",
+    "shadow_long_shadows",
+    "shadow_particle_shadows",
+    "shadow_soft_shadows",
+    "global_illumination_quality",
+    "volumetrics_quality",
+    "lighting_quality",
+    "volumetrics_lighting_quality",
+    "volumetrics_raymarch_resolution_unclamped",
+    "alpha_transmission",
+    "subsurface_scatter_quality",
+    "lens_flares_screen_res_div_exponent",
+    "timecycle_quality",
+    "water_quality",
+    "mirror_quality",
+    "water_lighting_quality",
+    "water_reflection_res_x",
+    "water_reflection_res_y",
+    "water_reflection_ssr",
+    "water_simulation_quality",
+    "water_surface_wave_sim_quality",
+    "water_tessellation_quality",
+    "ssro_sample_count",
+    "grass_lod",
+    "lod_scale",
+    "tex_lod_scale_global",
+    "tex_lod_scale_mat_high",
+    "tex_lod_scale_mat_med",
+    "tex_lod_scale_mat_low",
+    "tex_lod_scale_buildings",
+    "tex_lod_scale_objects",
+    "tex_lod_scale_hd",
+    "tex_lod_scale_orphan_hd",
+    "tex_lod_scale_lod",
+    "tex_lod_scale_slod1",
+    "tex_lod_scale_slod2",
+    "tex_lod_scale_slod3",
+    "tex_lod_scale_slod4",
+    "texture_quality",
+    "texture_streaming_quality",
+    "max_tex_upgrades_per_frame",
+    "manual_mip_bias",
+    "decoration_resolution_shift",
+    "small_cull_threshold",
+    "sharpen_intensity",
+    "particle_quality",
+    "tree_quality",
+    "vehicle_hd_count",
+    "vehicle_lod_bias",
+    "vehicle_max_texture_quality",
+    "damage_models_enabled",
+    "ped_max_texture_quality",
+    "ped_prop_max_texture_quality",
+    "weapon_max_texture_quality",
+    "hair_gpu_memory_budget",
+    "hair_simulation_quality",
+    "fur_display_quality",
+    "tree_tessellation_enabled",
+    "tessellation",
+    "pom_quality",
+    "decal_quality",
+    "deepsurface_quality",
+    "map_msaa",
+    "vrs_enabled",
+    "transfer_queues_enabled",
+    "desired_fps",
+    "graphics_quality_preset",
+];
+
 fn build_init_payload(root: &Path) -> InitPayload {
     let mut sys = System::new();
     sys.refresh_memory();
@@ -921,6 +1043,10 @@ fn build_init_payload(root: &Path) -> InitPayload {
     let (gpu_name, vram_gb, vram_held_mb) = detect_gpu();
     let (game_dir, game_exe_ok) = read_game_dir(root);
     let mut options = read_options(&root.join("options.ini"));
+    if !options.contains_key("resolution") {
+        let _ = write_option(&root.join("options.ini"), "resolution", "monitor");
+        options.insert("resolution".to_string(), "monitor".to_string());
+    }
     if !options.contains_key("launcher_preset") {
         let rec = recommended_preset_for_hw(vram_gb);
         apply_preset(root, rec);
@@ -965,32 +1091,7 @@ fn build_init_payload(root: &Path) -> InitPayload {
         .filter(|p| p.is_file())
         .unwrap_or_else(|| data_dir.join("settings.ini"));
     let game_settings = read_options_raw(&settings_path);
-    for k in [
-        "texture_detail",
-        "crowd_density",
-        "traffic_density",
-        "upscaler_mode",
-        "upscaler_sharpening",
-        "frame_generator",
-        "frame_generation",
-        "first_person",
-        "language",
-        "scaling_mode",
-        "taa",
-        "motion_blur",
-        "motion_blur_scale",
-        "motion_blur_limit",
-        "sync_interval",
-        "async_compute_enabled",
-        "texture_bias",
-        "reflex",
-        "frame_warp",
-        "aniso_16",
-        "depth_of_field",
-        "vignette",
-        "aim_vignette",
-        "rt_ultra",
-    ] {
+    for &k in GAME_SETTINGS_KEYS {
         if !options.contains_key(k)
             && let Some(v) = game_settings.get(k)
             && v != "default"
@@ -1041,6 +1142,7 @@ fn build_init_payload(root: &Path) -> InitPayload {
     let mods = list_mods(root);
     let runtimes = runtimes::check_all(root);
     let (shader_files, shader_bytes) = dir_stats(&cache_dir.join("shaders"));
+    let user_presets = list_user_presets(root);
     InitPayload {
         version: env!("CARGO_PKG_VERSION").to_string(),
         root_dir: root.display().to_string(),
@@ -1058,6 +1160,7 @@ fn build_init_payload(root: &Path) -> InitPayload {
         cpu_threads,
         os_name,
         options,
+        user_presets,
         log_tail,
         env_preview,
         saves,
@@ -1101,11 +1204,9 @@ fn style_window(window: &tao::window::Window) {
 
 fn normalize_launch_profile(p: Option<&str>) -> Option<&'static str> {
     match p.map(str::trim).unwrap_or("") {
-        "High End PC" => Some("High End PC"),
-        "PS5 Pro" => Some("PS5 Pro"),
-        "XSX" | "Series X (XSX)" => Some("XSX"),
-        "Series S" | "Series S (XSS)" => Some("Series S"),
-        "Low-End (6 GB)" | "Low-End PC" => Some("Low-End (6 GB)"),
+        "PS5 Pro" | "ps5-pro" => Some("PS5 Pro"),
+        "XSX" | "Series X (XSX)" | "Series X" | "series-x" => Some("XSX"),
+        "Series S" | "Series S (XSS)" | "series-s" => Some("Series S"),
         _ => None,
     }
 }
@@ -1155,9 +1256,26 @@ fn recommended_preset_for_hw(vram_gb: f64) -> &'static str {
         "max-fps"
     } else if vram_gb >= 7.0 && vram_gb < 11.0 {
         "performance"
+    } else if vram_gb >= 15.0 {
+        "quality"
     } else {
         "balanced"
     }
+}
+
+fn nvidia_caps(gpu_name: &str) -> (bool, bool, bool) {
+    let lower = gpu_name.to_ascii_lowercase();
+    let is_nvidia = lower.contains("nvidia");
+    if !is_nvidia {
+        return (false, false, false);
+    }
+    let compact: String = lower.chars().filter(|c| !c.is_whitespace()).collect();
+    let is_rtx = compact.contains("rtx") || compact.contains("ada") || compact.contains("blackwell");
+    let is_rtx_40_plus = compact.contains("rtx40")
+        || compact.contains("rtx50")
+        || compact.contains("ada")
+        || compact.contains("blackwell");
+    (true, is_rtx, is_rtx_40_plus)
 }
 
 const PS5_PRO_DETAIL: &[(&str, &str)] = &[
@@ -1187,9 +1305,11 @@ const PS5_PRO_DETAIL: &[(&str, &str)] = &[
     ("fur_display_quality", "high"),
     ("hair_gpu_memory_budget", "high"),
     ("hair_simulation_quality", "high"),
-    ("texture_streaming_quality", "medium"),
-    ("ped_max_texture_quality", "high"),
-    ("ped_prop_max_texture_quality", "high"),
+    ("texture_streaming_quality", "high"),
+    ("max_tex_upgrades_per_frame", "20"),
+    ("ped_max_texture_quality", "ultra"),
+    ("ped_prop_max_texture_quality", "ultra"),
+    ("local_shadow_quality", "medium"),
     ("pom_quality", "high"),
     ("shadow_alpha_shadow_quality", "high"),
     ("shadow_alpha_tinted_shadows", "on"),
@@ -1204,11 +1324,340 @@ const PS5_PRO_DETAIL: &[(&str, &str)] = &[
     ("water_lighting_quality", "high"),
     ("water_simulation_quality", "high"),
     ("water_surface_wave_sim_quality", "high"),
-    ("weapon_max_texture_quality", "medium"),
+    ("weapon_max_texture_quality", "high"),
     ("map_msaa", "on"),
     ("vrs_enabled", "off"),
     ("timecycle_quality", "medium"),
 ];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct UserPresetFile {
+    id: String,
+    name: String,
+    updated_at: u64,
+    console_profile: String,
+    options: HashMap<String, String>,
+    settings: HashMap<String, String>,
+}
+
+fn user_presets_dir(root: &Path) -> PathBuf {
+    let opts = read_options(&root.join("options.ini"));
+    resolve_data_dir(root, &opts).join("presets")
+}
+
+fn is_non_preset_option_key(k: &str) -> bool {
+    matches!(
+        k,
+        "game_dir"
+            | "larp_exe_path"
+            | "data_dir"
+            | "cache_dir"
+            | "bindings_path"
+            | "launcher_language"
+            | "owned_addons"
+            | "auto_minimize"
+            | "launcher_preset"
+            | "_console"
+            | "console_profile"
+            | "mods_extra_dirs"
+            | "ultimate_edition"
+            | "vice_city_pack"
+            | "movies"
+            | "language"
+            | "first_person"
+            | "kbm_controls"
+            | "mixed_input"
+            | "prompts"
+            | "ds_triggers"
+            | "ds_trigger_rumble"
+            | "ds_trigger_strength"
+            | "ds_haptics"
+            | "ds_haptics_gain"
+            | "ds_lightbar"
+    ) || k.starts_with("ctrl_")
+}
+
+fn translit_char(ch: char) -> &'static str {
+    match ch.to_lowercase().next().unwrap_or(ch) {
+        'а' => "a", 'б' => "b", 'в' => "v", 'г' => "g", 'д' => "d", 'е' | 'ё' => "e",
+        'ж' => "zh", 'з' => "z", 'и' | 'й' => "i", 'к' => "k", 'л' => "l", 'м' => "m",
+        'н' => "n", 'о' => "o", 'п' => "p", 'р' => "r", 'с' => "s", 'т' => "t",
+        'у' => "u", 'ф' => "f", 'х' => "h", 'ц' => "ts", 'ч' => "ch", 'ш' => "sh",
+        'щ' => "sch", 'ы' => "y", 'э' => "e", 'ю' => "yu", 'я' => "ya",
+        'ъ' | 'ь' => "",
+        _ => "",
+    }
+}
+
+fn sanitize_preset_id(name: &str) -> String {
+    let mut s = String::new();
+    let mut last_dash = false;
+    for ch in name.trim().chars() {
+        let lower = ch.to_ascii_lowercase();
+        if lower.is_ascii_alphanumeric() {
+            s.push(lower);
+            last_dash = false;
+        } else {
+            let tr = translit_char(ch);
+            if !tr.is_empty() {
+                s.push_str(tr);
+                last_dash = false;
+            } else if !last_dash && !s.is_empty() {
+                s.push('-');
+                last_dash = true;
+            }
+        }
+    }
+    let trimmed = s.trim_matches('-').to_string();
+    if trimmed.is_empty() {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        format!("preset-{ts}")
+    } else {
+        trimmed
+    }
+}
+
+fn list_user_presets(root: &Path) -> Vec<UserPresetInfo> {
+    let dir = user_presets_dir(root);
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(raw) = fs::read_to_string(&path)
+            && let Ok(p) = serde_json::from_str::<UserPresetFile>(&raw)
+        {
+            out.push(UserPresetInfo {
+                id: p.id,
+                name: p.name,
+                updated_at: p.updated_at,
+                console_profile: p.console_profile,
+                upscaler: p.options.get("upscaler").cloned().unwrap_or_else(|| "default".into()),
+                upscaler_mode: p.options.get("upscaler_mode").cloned().unwrap_or_else(|| "default".into()),
+                resolution: p.options.get("resolution").cloned().unwrap_or_else(|| "monitor".into()),
+            });
+        }
+    }
+    out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.name.cmp(&b.name)));
+    out
+}
+
+fn save_user_preset(root: &Path, name: &str, overwrite_id: Option<&str>) -> Option<String> {
+    let clean_name = name.trim();
+    if clean_name.is_empty() && overwrite_id.is_none() {
+        return None;
+    }
+    let dir = user_presets_dir(root);
+    let _ = fs::create_dir_all(&dir);
+    let opts_path = root.join("options.ini");
+    let opts = read_options(&opts_path);
+    let data_dir = resolve_data_dir(root, &opts);
+    let game_settings_path = find_profile_dir(&data_dir)
+        .unwrap_or_else(|| data_dir.clone())
+        .join("settings.ini");
+    let game_settings = read_options_raw(&game_settings_path);
+    let style_settings = find_profile_dir(&data_dir)
+        .map(|p| read_options_raw(&p.join("menu_style.ini")))
+        .unwrap_or_default();
+
+    let id = if let Some(oid) = overwrite_id.map(str::trim).filter(|s| !s.is_empty()) {
+        oid.to_string()
+    } else {
+        let base = sanitize_preset_id(clean_name);
+        let mut candidate = base.clone();
+        let mut n = 2usize;
+        while dir.join(format!("{candidate}.json")).exists() {
+            candidate = format!("{base}-{n}");
+            n += 1;
+        }
+        candidate
+    };
+
+    let existing_name = fs::read_to_string(dir.join(format!("{id}.json")))
+        .ok()
+        .and_then(|r| serde_json::from_str::<UserPresetFile>(&r).ok())
+        .map(|p| p.name);
+    let final_name = if clean_name.is_empty() {
+        existing_name.unwrap_or_else(|| id.clone())
+    } else {
+        clean_name.to_string()
+    };
+
+    let mut saved_opts = HashMap::new();
+    for (k, v) in &opts {
+        if !is_non_preset_option_key(k) {
+            saved_opts.insert(k.clone(), v.clone());
+        }
+    }
+    for k in [
+        "display_mode",
+        "hide_pipeline_banner",
+        "menu_opacity",
+        "menu_scale",
+        "panel_opacity",
+        "panel_scale",
+        "panel_offset_x",
+        "panel_offset_y",
+        "perf_overlay",
+    ] {
+        if !saved_opts.contains_key(k)
+            && let Some(v) = style_settings.get(k)
+        {
+            let val = if k == "perf_overlay" && v == "mini" {
+                "small".to_string()
+            } else {
+                v.clone()
+            };
+            saved_opts.insert(k.to_string(), val);
+        }
+    }
+
+    let mut saved_settings = HashMap::new();
+    for &k in GAME_SETTINGS_KEYS {
+        if let Some(v) = game_settings.get(k) {
+            saved_settings.insert(k.to_string(), v.clone());
+        }
+    }
+    for k in ["upscaler", "rr_mode"] {
+        if let Some(v) = game_settings.get(k) {
+            saved_settings.insert(k.to_string(), v.clone());
+        }
+    }
+
+    let console_profile = opts
+        .get("console_profile")
+        .cloned()
+        .unwrap_or_else(|| if opts.get("_console").map(String::as_str) == Some("s") { "series-s".into() } else { "series-x".into() });
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let file = UserPresetFile {
+        id: id.clone(),
+        name: final_name,
+        updated_at: now,
+        console_profile,
+        options: saved_opts,
+        settings: saved_settings,
+    };
+    if let Ok(json) = serde_json::to_string_pretty(&file)
+        && fs::write(dir.join(format!("{id}.json")), json).is_ok()
+    {
+        let _ = write_option(&opts_path, "launcher_preset", &format!("user:{id}"));
+        return Some(id);
+    }
+    None
+}
+
+fn apply_user_preset(root: &Path, id: &str) {
+    let path = user_presets_dir(root).join(format!("{id}.json"));
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(preset) = serde_json::from_str::<UserPresetFile>(&raw) else {
+        return;
+    };
+    let opts_path = root.join("options.ini");
+    let current_opts = read_options(&opts_path);
+    let data_dir = resolve_data_dir(root, &current_opts);
+    let pdir = find_profile_dir(&data_dir).unwrap_or_else(|| data_dir.clone());
+    let game_settings_path = pdir.join("settings.ini");
+    let style_path = pdir.join("menu_style.ini");
+
+    // Reset all preset-managed settings so no stale overrides leak from previous presets.
+    for (k, _) in &current_opts {
+        if !is_non_preset_option_key(k) {
+            let _ = write_option(&opts_path, k, "default");
+        }
+    }
+    for &k in GAME_SETTINGS_KEYS {
+        if !matches!(k, "language" | "first_person") {
+            let _ = write_option(&game_settings_path, k, "default");
+            let _ = write_option(&opts_path, k, "default");
+        }
+    }
+    let console_flag = if preset.console_profile == "series-s" { "s" } else { "x" };
+    let _ = write_option(&opts_path, "_console", console_flag);
+    let _ = write_option(&opts_path, "console_profile", &preset.console_profile);
+
+    for (k, v) in &preset.options {
+        if !is_non_preset_option_key(k) {
+            let _ = write_option(&opts_path, k, v);
+            if matches!(
+                k.as_str(),
+                "display_mode"
+                    | "hide_pipeline_banner"
+                    | "menu_opacity"
+                    | "menu_scale"
+                    | "panel_opacity"
+                    | "panel_scale"
+                    | "panel_offset_x"
+                    | "panel_offset_y"
+                    | "rt_experimental"
+                    | "rt_ultra"
+            ) {
+                let _ = write_option(&style_path, k, v);
+            } else if k == "perf_overlay" {
+                let mapped = if v == "small" { "mini" } else { v.as_str() };
+                let _ = write_option(&style_path, "perf_overlay", mapped);
+            }
+        }
+    }
+    for (k, v) in &preset.settings {
+        let _ = write_option(&game_settings_path, k, v);
+    }
+    // Ensure upscaler / upscaler_mode / rr_mode stay synced if present in options but missing in settings.
+    if !preset.settings.contains_key("upscaler") {
+        let up = preset.options.get("upscaler").map(String::as_str).unwrap_or("default");
+        let rr = preset.options.get("ray_reconstruction").map(String::as_str).unwrap_or("off");
+        let combined = if up == "dlss" && rr == "on" { "dlss-rr" } else { up };
+        let _ = write_option(&game_settings_path, "upscaler", combined);
+    }
+    if !preset.settings.contains_key("upscaler_mode")
+        && let Some(um) = preset.options.get("upscaler_mode")
+    {
+        let _ = write_option(&game_settings_path, "upscaler_mode", um);
+        let _ = write_option(&game_settings_path, "rr_mode", um);
+    }
+
+    let _ = write_option(&opts_path, "launcher_preset", &format!("user:{}", preset.id));
+}
+
+fn rename_user_preset(root: &Path, id: &str, new_name: &str) {
+    let clean = new_name.trim();
+    if clean.is_empty() {
+        return;
+    }
+    let path = user_presets_dir(root).join(format!("{id}.json"));
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(mut preset) = serde_json::from_str::<UserPresetFile>(&raw) else {
+        return;
+    };
+    preset.name = clean.to_string();
+    if let Ok(json) = serde_json::to_string_pretty(&preset) {
+        let _ = fs::write(&path, json);
+    }
+}
+
+fn delete_user_preset(root: &Path, id: &str) {
+    let path = user_presets_dir(root).join(format!("{id}.json"));
+    let _ = fs::remove_file(&path);
+    let opts_path = root.join("options.ini");
+    let opts = read_options(&opts_path);
+    if opts.get("launcher_preset").is_some_and(|v| v == &format!("user:{id}")) {
+        let _ = write_option(&opts_path, "launcher_preset", "custom");
+    }
+}
 
 fn apply_console_profile(root: &Path, console: &str) {
     let target = match console.trim() {
@@ -1228,8 +1677,6 @@ fn apply_console_profile(root: &Path, console: &str) {
     let game_settings_path = find_profile_dir(&data_dir)
         .unwrap_or_else(|| data_dir.clone())
         .join("settings.ini");
-    let (gpu_name, _, _) = detect_gpu();
-    let is_nvidia = gpu_name.to_ascii_lowercase().contains("nvidia");
 
     let console_flag = if target == "series-s" { "s" } else { "x" };
     let _ = write_option(&opts_path, "_console", console_flag);
@@ -1239,42 +1686,11 @@ fn apply_console_profile(root: &Path, console: &str) {
         for (k, v) in PS5_PRO_DETAIL {
             let _ = write_option(&game_settings_path, k, v);
         }
-        let _ = write_option(&opts_path, "upscaler_mode", "quality");
-        let _ = write_option(&game_settings_path, "upscaler_mode", "quality");
-        let _ = write_option(&game_settings_path, "rr_mode", "balanced");
-        let _ = write_option(&opts_path, "aniso_16", "on");
-        let _ = write_option(&opts_path, "hair_tile_shadows", "on");
-        let _ = write_option(&opts_path, "weather_fix", "on");
-        if is_nvidia {
-            let _ = write_option(&opts_path, "dlss_preset", "k");
-            let _ = write_option(&opts_path, "ray_reconstruction", "on");
-            let _ = write_option(&opts_path, "reflex", "boost");
-            let _ = write_option(&game_settings_path, "reflex", "boost");
-            if current_opts
-                .get("upscaler")
-                .is_none_or(|u| u == "dlss" || u == "default")
-            {
-                let _ = write_option(&opts_path, "upscaler", "dlss");
-                let _ = write_option(&game_settings_path, "upscaler", "dlss-rr");
-            }
-        }
     } else if was_pro {
         for (k, _) in PS5_PRO_DETAIL {
             let _ = write_option(&game_settings_path, k, "default");
+            let _ = write_option(&opts_path, k, "default");
         }
-        let _ = write_option(&opts_path, "ray_reconstruction", "off");
-        let up = current_opts
-            .get("upscaler")
-            .map(String::as_str)
-            .unwrap_or("default");
-        let _ = write_option(&game_settings_path, "upscaler", up);
-        let reflex_val = if is_nvidia && (up == "dlss" || up == "default") {
-            "on"
-        } else {
-            "default"
-        };
-        let _ = write_option(&opts_path, "reflex", reflex_val);
-        let _ = write_option(&game_settings_path, "reflex", reflex_val);
     }
 }
 
@@ -1286,7 +1702,7 @@ fn apply_preset(root: &Path, profile: &str) {
         .unwrap_or_else(|| data_dir.clone())
         .join("settings.ini");
     let (gpu_name, vram_gb, _) = detect_gpu();
-    let is_nvidia = gpu_name.to_ascii_lowercase().contains("nvidia");
+    let (is_nvidia, is_rtx, is_rtx_40_plus) = nvidia_caps(&gpu_name);
 
     if profile == "custom" {
         let _ = write_option(&opts_path, "launcher_preset", "custom");
@@ -1294,29 +1710,60 @@ fn apply_preset(root: &Path, profile: &str) {
     }
 
     let preset_spec = match profile {
-        "max-fps" => Some(("performance", "1 level down", "0.75", "40%", "40%")),
-        "performance" => Some(("balanced", "full", "0.85", "50%", "50%")),
-        "balanced" => Some(("quality", "full", "1.00", "75%", "75%")),
-        "quality" => Some(("quality", "full", "1.00", "100%", "100%")),
+        "max-fps" => Some(("performance", "1 level down", "0.75", "40%", "40%", "low", "low", "stripped", "off", "off", "off", "cas", "on")),
+        "performance" => Some(("balanced", "full", "0.85", "50%", "50%", "medium", "medium", "pairs", "on", "on", "on", "rcas", "on")),
+        "balanced" => Some(("quality", "full", "1.00", "75%", "75%", "high", "high", "pairs", "on", "on", "on", "rcas", "on")),
+        "quality" => Some(("quality", "full", "1.00", "100%", "100%", "ultra", "ultra", "all", "on", "on", "on", "rcas", "boost")),
         _ => None,
     };
 
-    if let Some((up_mode, tex_detail, view_dist, crowd, traffic)) = preset_spec {
-        let up = if is_nvidia { "dlss" } else { "fsr" };
-        let rr_on = is_nvidia
+    if let Some((up_mode, tex_detail, view_dist, crowd, traffic, imposter, refl, tiled_sh, hair_sh, aniso, mblur, sharp, reflex_nv)) = preset_spec {
+        for &k in GAME_SETTINGS_KEYS {
+            if !matches!(
+                k,
+                "first_person" | "language" | "rt_ultra"
+                    | "upscaler" | "upscaler_mode" | "upscaler_sharpener"
+                    | "texture_bias" | "texture_detail" | "lod_scale"
+                    | "imposter_quality" | "reflection_quality"
+                    | "motion_blur" | "crowd_density" | "traffic_density"
+                    | "frame_generator" | "frame_generation" | "reflex"
+            ) {
+                let _ = write_option(&game_settings_path, k, "default");
+                let _ = write_option(&opts_path, k, "default");
+            }
+        }
+        let up = if is_rtx { "dlss" } else { "fsr" };
+        let fg_gen = if is_rtx_40_plus {
+            "dlss"
+        } else if is_rtx {
+            "default"
+        } else {
+            "fsr"
+        };
+        let rr_on = is_rtx
             && current_opts
                 .get("ray_reconstruction")
                 .is_some_and(|v| v == "on");
         let up_game = if up == "dlss" && rr_on { "dlss-rr" } else { up };
+        let reflex_val = if is_nvidia { reflex_nv } else { "default" };
         for (k, v) in [
             ("upscaler", up),
             ("upscaler_mode", up_mode),
+            ("upscaler_sharpener", sharp),
+            ("texture_bias", "auto"),
             ("texture_detail", tex_detail),
             ("view_distance", view_dist),
+            ("imposter_quality", imposter),
+            ("reflection_quality", refl),
+            ("tiled_shadows", tiled_sh),
+            ("hair_tile_shadows", hair_sh),
+            ("aniso_16", aniso),
+            ("motion_blur", mblur),
             ("crowd_density", crowd),
             ("traffic_density", traffic),
-            ("frame_generator", up),
+            ("frame_generator", fg_gen),
             ("frame_generation", "2x"),
+            ("reflex", reflex_val),
         ] {
             let _ = write_option(&opts_path, k, v);
         }
@@ -1324,13 +1771,30 @@ fn apply_preset(root: &Path, profile: &str) {
             ("upscaler", up_game),
             ("upscaler_mode", up_mode),
             ("rr_mode", up_mode),
+            ("upscaler_sharpener", sharp),
+            ("texture_bias", "auto"),
             ("texture_detail", tex_detail),
+            ("lod_scale", view_dist),
+            ("imposter_quality", imposter),
+            ("reflection_quality", refl),
+            ("motion_blur", mblur),
             ("crowd_density", crowd),
             ("traffic_density", traffic),
-            ("frame_generator", up),
+            ("frame_generator", fg_gen),
             ("frame_generation", "2x"),
+            ("reflex", reflex_val),
         ] {
             let _ = write_option(&game_settings_path, k, v);
+        }
+        if is_nvidia && !is_rtx {
+            for (k, v) in [
+                ("ray_reconstruction", "off"),
+                ("neural_rendering", "off"),
+                ("rt_experimental", "off"),
+                ("rt_ultra", "off"),
+            ] {
+                let _ = write_option(&opts_path, k, v);
+            }
         }
         if !current_opts.contains_key("console_profile") {
             let cp = if vram_gb > 0.0 && vram_gb < 11.0 {
@@ -1355,13 +1819,43 @@ fn apply_preset(root: &Path, profile: &str) {
     if let Ok(raw) = fs::read_to_string(&preset_file) {
         let mirror_to_options = [
             "resolution",
+            "display_mode",
             "frame_rate",
             "upscaler",
             "upscaler_mode",
+            "rr_mode",
+            "rr_preset",
+            "upscaler_sharpener",
             "upscaler_sharpening",
+            "texture_bias",
+            "dlss_preset",
             "frame_generation",
             "frame_generator",
+            "mfg_unlocker",
+            "xess_fg",
             "reflex",
+            "frame_pacing",
+            "tiled_shadows",
+            "hair_tile_shadows",
+            "texture_detail",
+            "aniso_16",
+            "imposter_quality",
+            "reflection_quality",
+            "crowd_density",
+            "traffic_density",
+            "motion_blur",
+            "depth_of_field",
+            "vignette",
+            "aim_vignette",
+            "first_person",
+            "hud_placement",
+            "hud_scale",
+            "gamma",
+            "exposure",
+            "hdr",
+            "hdr_paper_white",
+            "hdr_game_nits",
+            "hdr_peak_nits",
         ];
         for line in raw.lines() {
             let trimmed = line.split(';').next().unwrap_or("").trim();
@@ -1376,12 +1870,7 @@ fn apply_preset(root: &Path, profile: &str) {
             if k == "launcher._console" {
                 let _ = write_option(&opts_path, "_console", v);
             } else if let Some(lk) = k.strip_prefix("launcher.") {
-                let val = if lk == "resolution" && v == "monitor" {
-                    "default"
-                } else {
-                    v
-                };
-                let _ = write_option(&opts_path, lk, val);
+                let _ = write_option(&opts_path, lk, v);
             } else {
                 let _ = write_option(&game_settings_path, k, v);
                 if k == "upscaler" {
@@ -1392,6 +1881,9 @@ fn apply_preset(root: &Path, profile: &str) {
                         let _ = write_option(&opts_path, "upscaler", v);
                         let _ = write_option(&opts_path, "ray_reconstruction", "off");
                     }
+                } else if k == "lod_scale" {
+                    let vd = if v == "default" { "1.00" } else { v };
+                    let _ = write_option(&opts_path, "view_distance", vd);
                 } else if mirror_to_options.contains(&k) {
                     let val = if k == "frame_rate" && v == "unlimited" {
                         "menu"
@@ -1403,14 +1895,21 @@ fn apply_preset(root: &Path, profile: &str) {
             }
         }
     }
-    if !is_nvidia {
+    if !is_rtx {
         let _ = write_option(&opts_path, "upscaler", "fsr");
         let _ = write_option(&opts_path, "frame_generator", "fsr");
         let _ = write_option(&opts_path, "ray_reconstruction", "off");
         let _ = write_option(&opts_path, "neural_rendering", "off");
-        let _ = write_option(&opts_path, "nvapi_cvv", "off");
+        if !is_nvidia {
+            let _ = write_option(&opts_path, "nvapi_cvv", "off");
+        }
+        let _ = write_option(&opts_path, "rt_experimental", "off");
+        let _ = write_option(&opts_path, "rt_ultra", "off");
         let _ = write_option(&game_settings_path, "upscaler", "fsr");
         let _ = write_option(&game_settings_path, "frame_generator", "fsr");
+    } else if !is_rtx_40_plus {
+        let _ = write_option(&opts_path, "frame_generator", "default");
+        let _ = write_option(&game_settings_path, "frame_generator", "default");
     }
     let _ = write_option(&opts_path, "launcher_preset", canonical);
 }
@@ -1577,33 +2076,7 @@ fn main() -> anyhow::Result<()> {
                         let cur = read_options(&opts_path);
                         let data_dir = resolve_data_dir(&root_ipc, &cur);
                         if let Some(pdir) = find_profile_dir(&data_dir) {
-                            if matches!(
-                                key.as_str(),
-                                "texture_detail"
-                                    | "crowd_density"
-                                    | "traffic_density"
-                                    | "upscaler_mode"
-                                    | "upscaler_sharpening"
-                                    | "frame_generator"
-                                    | "frame_generation"
-                                    | "first_person"
-                                    | "language"
-                                    | "scaling_mode"
-                                    | "taa"
-                                    | "motion_blur"
-                                    | "motion_blur_scale"
-                                    | "motion_blur_limit"
-                                    | "sync_interval"
-                                    | "async_compute_enabled"
-                                    | "texture_bias"
-                                    | "reflex"
-                                    | "frame_warp"
-                                    | "aniso_16"
-                                    | "depth_of_field"
-                                    | "vignette"
-                                    | "aim_vignette"
-                                    | "rt_ultra"
-                            ) {
+                            if GAME_SETTINGS_KEYS.contains(&key.as_str()) {
                                 let _ = write_option(&pdir.join("settings.ini"), &key, &value);
                                 if key == "upscaler_mode" {
                                     let _ = write_option(&pdir.join("settings.ini"), "rr_mode", &value);
@@ -1660,6 +2133,53 @@ fn main() -> anyhow::Result<()> {
                         let payload = build_init_payload(&root_cp);
                         if let Ok(json) = serde_json::to_string(&payload) {
                             send_js(&proxy_cp, format!("window.__onInit({json})"));
+                        }
+                    });
+                }
+                IpcCmd::SaveUserPreset { name, overwrite_id } => {
+                    let root_up = root_ipc.clone();
+                    let proxy_up = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        let ok = save_user_preset(&root_up, &name, overwrite_id.as_deref()).is_some();
+                        let payload = build_init_payload(&root_up);
+                        if let Ok(json) = serde_json::to_string(&payload) {
+                            send_js(&proxy_up, format!("window.__onInit({json})"));
+                        }
+                        if ok {
+                            send_js(&proxy_up, "window.__onPresetSaved && window.__onPresetSaved()".to_string());
+                        }
+                    });
+                }
+                IpcCmd::ApplyUserPreset { id } => {
+                    let root_up = root_ipc.clone();
+                    let proxy_up = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        apply_user_preset(&root_up, &id);
+                        let payload = build_init_payload(&root_up);
+                        if let Ok(json) = serde_json::to_string(&payload) {
+                            send_js(&proxy_up, format!("window.__onInit({json})"));
+                        }
+                    });
+                }
+                IpcCmd::RenameUserPreset { id, new_name } => {
+                    let root_up = root_ipc.clone();
+                    let proxy_up = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        rename_user_preset(&root_up, &id, &new_name);
+                        let payload = build_init_payload(&root_up);
+                        if let Ok(json) = serde_json::to_string(&payload) {
+                            send_js(&proxy_up, format!("window.__onInit({json})"));
+                        }
+                    });
+                }
+                IpcCmd::DeleteUserPreset { id } => {
+                    let root_up = root_ipc.clone();
+                    let proxy_up = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        delete_user_preset(&root_up, &id);
+                        let payload = build_init_payload(&root_up);
+                        if let Ok(json) = serde_json::to_string(&payload) {
+                            send_js(&proxy_up, format!("window.__onInit({json})"));
                         }
                     });
                 }
@@ -2308,6 +2828,8 @@ fn main() -> anyhow::Result<()> {
                                         } else {
                                             let _ = write_option(&opts_path, "upscaler", v);
                                             let _ = write_option(&opts_path, "ray_reconstruction", "off");
+        let _ = write_option(&opts_path, "reflection_quality", "default");
+        let _ = write_option(&opts_path, "imposter_quality", "default");
                                         }
                                     } else if matches!(
                                         k.as_str(),

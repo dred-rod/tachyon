@@ -258,14 +258,22 @@ pub(super) fn halo(view: &PerfView, scale: f32, opacity: u32) -> Picture {
 /// the figures underneath stay quiet and the graph is the only strong ink.
 pub(super) fn lumen(view: &PerfView, scale: f32, opacity: u32) -> Picture {
     const W: f32 = 356.0;
-    const H: f32 = 186.0;
+    const H: f32 = 162.0;
     let mut c = Canvas::panel(Size::new(W, H), scale, Rgb::hex(0x070a12), opacity);
     c.glow(Point::new(W / 2.0, 30.0), 96.0, Rgb::hex(0x0a84ff), 0.25);
     c.glow(Point::new(W - 34.0, 76.0), 52.0, VIOLET, 0.10);
-    let _ = crate::brand::logo_faded(&mut c, W - 14.0, 22.0, W * 0.26, 0.55);
+    let _ = crate::brand::logo_faded(&mut c, W - 16.0, H - 14.0, W * 0.26, 0.55);
 
     if let Some(badge) = generation_badge(view) {
         left(&mut c, 16.0, 14.0, &badge, TextStyle::new(Face::SemiBold, 11.0), BLUE);
+    }
+    if let Some((render, out)) = view.render {
+        let res_txt = if render != out {
+            format!("{}×{} → {}×{}", render[0], render[1], out[0], out[1])
+        } else {
+            format!("{}×{}", out[0], out[1])
+        };
+        right(&mut c, W - 16.0, 14.0, &res_txt, TextStyle::new(Face::SemiBold, 11.0), BLUE);
     }
     let hero = TextStyle::new(Face::Heading, 42.5);
     let number = fps_text(shown(view));
@@ -307,7 +315,7 @@ pub(super) fn lumen(view: &PerfView, scale: f32, opacity: u32) -> Picture {
             c.circle(last, 1.8, WHITE);
         }
     }
-    c.fill(Rect::new(16.0, 108.0, W - 32.0, 1.0), NIGHT_LINE);
+    c.fill(Rect::new(16.0, 103.0, W - 32.0, 1.0), NIGHT_LINE);
     let gpu = view.full.as_deref().map_or("—".to_owned(), |f| percent(f.gpu_percent));
     let vram = view
         .full
@@ -331,16 +339,8 @@ pub(super) fn lumen(view: &PerfView, scale: f32, opacity: u32) -> Picture {
             1 => x0 + (col_w - (kw + 5.0 + vw)) / 2.0,
             _ => x0 + col_w - (kw + 5.0 + vw),
         };
-        left(&mut c, x, 134.0, k, label_st, MUTED);
-        left(&mut c, x + kw + 5.0, 134.0, v, val_st, WHITE);
-    }
-    if let Some((render, out)) = view.render {
-        let res_txt = if render != out {
-            format!("{}×{} → {}×{}", render[0], render[1], out[0], out[1])
-        } else {
-            format!("{}×{}", out[0], out[1])
-        };
-        centered(&mut c, W / 2.0, 161.0, &res_txt, TextStyle::new(Face::SemiBold, 12.0), BLUE.mix(WHITE, 0.35));
+        left(&mut c, x, 124.0, k, label_st, MUTED);
+        left(&mut c, x + kw + 5.0, 124.0, v, val_st, WHITE);
     }
     c.outline(Rect::new(0.0, 0.0, W, H), 26.0, 1.0, Rgb::hex(0x243246));
     c.finish(26.0)

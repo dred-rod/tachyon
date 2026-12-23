@@ -1090,28 +1090,42 @@ fn build_init_payload(root: &Path) -> InitPayload {
         .map(|p| p.join("settings.ini"))
         .filter(|p| p.is_file())
         .unwrap_or_else(|| data_dir.join("settings.ini"));
+    let opts_path_init = root.join("options.ini");
+    let opts_mtime = std::fs::metadata(&opts_path_init).and_then(|m| m.modified()).ok();
+    let settings_mtime = std::fs::metadata(&settings_path).and_then(|m| m.modified()).ok();
+    let settings_newer = matches!((settings_mtime, opts_mtime), (Some(s), Some(o)) if s > o);
     let game_settings = read_options_raw(&settings_path);
     for &k in GAME_SETTINGS_KEYS {
-        if !options.contains_key(k)
-            && let Some(v) = game_settings.get(k)
-            && v != "default"
+        if let Some(v) = game_settings.get(k)
+            && (settings_newer || (!options.contains_key(k) && v != "default"))
         {
             options.insert(k.to_string(), v.clone());
         }
     }
-    if !options.contains_key("upscaler")
-        && let Some(up) = game_settings.get("upscaler")
+    if let Some(up) = game_settings.get("upscaler")
+        && (settings_newer || !options.contains_key("upscaler"))
     {
         if up.eq_ignore_ascii_case("dlss-rr") {
             options.insert("upscaler".to_string(), "dlss".to_string());
-            options.entry("ray_reconstruction".to_string()).or_insert_with(|| "on".to_string());
-        } else if up != "default" {
+            if settings_newer {
+                options.insert("ray_reconstruction".to_string(), "on".to_string());
+            } else {
+                options.entry("ray_reconstruction".to_string()).or_insert_with(|| "on".to_string());
+            }
+        } else if settings_newer || up != "default" {
             options.insert("upscaler".to_string(), up.clone());
-            options.entry("ray_reconstruction".to_string()).or_insert_with(|| "off".to_string());
+            if settings_newer {
+                options.insert("ray_reconstruction".to_string(), "off".to_string());
+            } else {
+                options.entry("ray_reconstruction".to_string()).or_insert_with(|| "off".to_string());
+            }
         }
     }
     if let Some(pdir) = &profile_dir {
-        let style_settings = read_options_raw(&pdir.join("menu_style.ini"));
+        let style_path = pdir.join("menu_style.ini");
+        let style_mtime = std::fs::metadata(&style_path).and_then(|m| m.modified()).ok();
+        let style_newer = matches!((style_mtime, opts_mtime), (Some(s), Some(o)) if s > o);
+        let style_settings = read_options_raw(&style_path);
         for k in [
             "display_mode",
             "hide_pipeline_banner",
@@ -1122,14 +1136,14 @@ fn build_init_payload(root: &Path) -> InitPayload {
             "panel_offset_x",
             "panel_offset_y",
         ] {
-            if !options.contains_key(k)
-                && let Some(v) = style_settings.get(k)
+            if let Some(v) = style_settings.get(k)
+                && (style_newer || !options.contains_key(k))
             {
                 options.insert(k.to_string(), v.clone());
             }
         }
-        if !options.contains_key("perf_overlay")
-            && let Some(ov) = style_settings.get("perf_overlay")
+        if let Some(ov) = style_settings.get("perf_overlay")
+            && (style_newer || !options.contains_key("perf_overlay"))
         {
             let mapped = if ov == "mini" { "small" } else { ov.as_str() };
             options.insert("perf_overlay".to_string(), mapped.to_string());
@@ -1525,10 +1539,8 @@ fn save_user_preset(root: &Path, name: &str, overwrite_id: Option<&str>) -> Opti
             saved_settings.insert(k.to_string(), v.clone());
         }
     }
-    for k in ["upscaler", "rr_mode"] {
-        if let Some(v) = game_settings.get(k) {
-            saved_settings.insert(k.to_string(), v.clone());
-        }
+    if let Some(v) = game_settings.get("upscaler") {
+        saved_settings.insert("upscaler".to_string(), v.clone());
     }
 
     let console_profile = opts
@@ -1614,18 +1626,17 @@ fn apply_user_preset(root: &Path, id: &str) {
     for (k, v) in &preset.settings {
         let _ = write_option(&game_settings_path, k, v);
     }
-    // Ensure upscaler / upscaler_mode / rr_mode stay synced if present in options but missing in settings.
+    // Ensure upscaler / upscaler_mode stay synced if present in options but missing in settings.
     if !preset.settings.contains_key("upscaler") {
         let up = preset.options.get("upscaler").map(String::as_str).unwrap_or("default");
         let rr = preset.options.get("ray_reconstruction").map(String::as_str).unwrap_or("off");
-        let combined = if up == "dlss" && rr == "on" { "dlss-rr" } else { up };
+        let combined = if matches!(up, "dlss" | "default") && rr == "on" { "dlss-rr" } else { up };
         let _ = write_option(&game_settings_path, "upscaler", combined);
     }
     if !preset.settings.contains_key("upscaler_mode")
         && let Some(um) = preset.options.get("upscaler_mode")
     {
         let _ = write_option(&game_settings_path, "upscaler_mode", um);
-        let _ = write_option(&game_settings_path, "rr_mode", um);
     }
 
     let _ = write_option(&opts_path, "launcher_preset", &format!("user:{}", preset.id));
@@ -1723,7 +1734,7 @@ fn apply_preset(root: &Path, profile: &str) {
                 k,
                 "first_person" | "language" | "rt_ultra"
                     | "upscaler" | "upscaler_mode" | "upscaler_sharpener"
-                    | "texture_bias" | "texture_detail" | "lod_scale"
+                    | "texture_detail" | "lod_scale"
                     | "imposter_quality" | "reflection_quality"
                     | "motion_blur" | "crowd_density" | "traffic_density"
                     | "frame_generator" | "frame_generation" | "reflex"
@@ -1744,13 +1755,12 @@ fn apply_preset(root: &Path, profile: &str) {
             && current_opts
                 .get("ray_reconstruction")
                 .is_some_and(|v| v == "on");
-        let up_game = if up == "dlss" && rr_on { "dlss-rr" } else { up };
+        let up_game = if matches!(up, "dlss" | "default") && rr_on { "dlss-rr" } else { up };
         let reflex_val = if is_nvidia { reflex_nv } else { "default" };
         for (k, v) in [
             ("upscaler", up),
             ("upscaler_mode", up_mode),
             ("upscaler_sharpener", sharp),
-            ("texture_bias", "auto"),
             ("texture_detail", tex_detail),
             ("view_distance", view_dist),
             ("imposter_quality", imposter),
@@ -1770,9 +1780,7 @@ fn apply_preset(root: &Path, profile: &str) {
         for (k, v) in [
             ("upscaler", up_game),
             ("upscaler_mode", up_mode),
-            ("rr_mode", up_mode),
             ("upscaler_sharpener", sharp),
-            ("texture_bias", "auto"),
             ("texture_detail", tex_detail),
             ("lod_scale", view_dist),
             ("imposter_quality", imposter),
@@ -1823,7 +1831,6 @@ fn apply_preset(root: &Path, profile: &str) {
             "frame_rate",
             "upscaler",
             "upscaler_mode",
-            "rr_mode",
             "rr_preset",
             "upscaler_sharpener",
             "upscaler_sharpening",
@@ -1847,11 +1854,14 @@ fn apply_preset(root: &Path, profile: &str) {
             "depth_of_field",
             "vignette",
             "aim_vignette",
+            "dark_edges",
+            "heat_haze",
             "first_person",
             "hud_placement",
             "hud_scale",
             "gamma",
             "exposure",
+            "color_filter",
             "hdr",
             "hdr_paper_white",
             "hdr_game_nits",
@@ -2078,13 +2088,10 @@ fn main() -> anyhow::Result<()> {
                         if let Some(pdir) = find_profile_dir(&data_dir) {
                             if GAME_SETTINGS_KEYS.contains(&key.as_str()) {
                                 let _ = write_option(&pdir.join("settings.ini"), &key, &value);
-                                if key == "upscaler_mode" {
-                                    let _ = write_option(&pdir.join("settings.ini"), "rr_mode", &value);
-                                }
                             } else if key == "upscaler" || key == "ray_reconstruction" {
                                 let up = cur.get("upscaler").map(String::as_str).unwrap_or("default");
                                 let rr = cur.get("ray_reconstruction").map(String::as_str).unwrap_or("off");
-                                let combined = if up == "dlss" && rr == "on" { "dlss-rr" } else { up };
+                                let combined = if matches!(up, "dlss" | "default") && rr == "on" { "dlss-rr" } else { up };
                                 let _ = write_option(&pdir.join("settings.ini"), "upscaler", combined);
                             } else if matches!(
                                 key.as_str(),
@@ -2828,27 +2835,8 @@ fn main() -> anyhow::Result<()> {
                                         } else {
                                             let _ = write_option(&opts_path, "upscaler", v);
                                             let _ = write_option(&opts_path, "ray_reconstruction", "off");
-        let _ = write_option(&opts_path, "reflection_quality", "default");
-        let _ = write_option(&opts_path, "imposter_quality", "default");
                                         }
-                                    } else if matches!(
-                                        k.as_str(),
-                                        "texture_detail"
-                                            | "crowd_density"
-                                            | "traffic_density"
-                                            | "upscaler_mode"
-                                            | "upscaler_sharpening"
-                                            | "frame_generator"
-                                            | "frame_generation"
-                                            | "first_person"
-                                            | "reflex"
-                                            | "frame_warp"
-                                            | "aniso_16"
-                                            | "depth_of_field"
-                                            | "vignette"
-                                            | "aim_vignette"
-                                            | "rt_ultra"
-                                    ) {
+                                    } else if GAME_SETTINGS_KEYS.contains(&k.as_str()) {
                                         let _ = write_option(&opts_path, k, v);
                                     }
                                 }

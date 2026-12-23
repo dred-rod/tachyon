@@ -624,6 +624,13 @@
         "look.start.menu_opacity.label": "Przezroczystość menu (F10)",
         "look.start.hide_pipeline_banner.label": "Ukryj postęp shaderów",
         "look.start.mixed_input.label": "Wejście mieszane",
-        "look.start.mixed_input.about": "Pozwala używać kontrolera i klawiatury/myszy jednocześnie; wyłączone oddaje kontrolę aktywnemu padowi."
+        "look.start.mixed_input.about": "Pozwala używać kontrolera i klawiatury/myszy jednocześnie; wyłączone oddaje kontrolę aktywnemu padowi.",
+        "setting.color_filter.label": "Filtr kolorów",
+        "setting.color_filter.about": "Redukuje żółty zafarb obrazu. 0% pozostawia bez zmian; 100% daje najsilniejszą korekcję.",
+        "look.start.dark_edges.label": "Ciemne krawędzie ekranu",
+        "look.start.dark_edges.about": "Gradient przyciemnienia na krawędziach ekranu w postprocessingu (LARP_DARK_EDGES).",
+        "look.start.heat_haze.label": "Drganie powietrza",
+        "look.start.heat_haze.about": "Falowanie powietrza nad rozgrzanym asfaltem i silnikami (LARP_HEAT_HAZE).",
+        "setting.texture_bias.about": "Steruje przesunięciem LOD tekstur: Wyraźne zachowuje pełną ostrość; Zrównoważone i Miękkie zmniejszają migotanie."
     }
 }

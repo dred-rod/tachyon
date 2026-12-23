@@ -627,6 +627,7 @@ pub fn env_value(s: &Setting, text: &str) -> Option<f64> {
             "rcas" | "0" => Some(0.0),
             "cas" | "1" => Some(1.0),
             "nis" | "2" => Some(2.0),
+            "luma" | "3" => Some(3.0),
             _ => None,
         },
         Target::NeuralRendering => match text.trim().to_ascii_lowercase().as_str() {
@@ -674,8 +675,24 @@ pub fn env_value(s: &Setting, text: &str) -> Option<f64> {
             t if t.eq_ignore_ascii_case("off") => Some(0.0),
             t => t.parse::<f64>().ok().filter(|v| (-2.0..=2.0).contains(v)),
         },
-        Target::TextureBias => match text.trim() {
-            t if t.eq_ignore_ascii_case("auto") => Some(-1.0),
+        Target::ColorFilter => {
+            let trimmed = text.trim();
+            if trimmed.eq_ignore_ascii_case("off") || trimmed.eq_ignore_ascii_case("default") {
+                Some(0.0)
+            } else {
+                trimmed
+                    .strip_suffix('%')
+                    .unwrap_or(trimmed)
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && (0.0..=100.0).contains(v))
+            }
+        }
+        Target::TextureBias => match text.trim().to_ascii_lowercase().as_str() {
+            "auto" | "crisp" => Some(-1.0),
+            "balanced" => Some(0.5),
+            "soft" => Some(1.0),
             t => t.parse::<f64>().ok().filter(|v| v.is_finite() && (0.0..=2.0).contains(v)),
         },
         Target::HdrTonemap { field: 0 } => {
@@ -920,6 +937,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::NeuralRenderingAutoMask => larp_gpu::dlss::nr::ask_auto_mask(value.map(|v| v != 0.0)),
         Target::NeuralRenderingPreset => larp_gpu::dlss::nr::ask_preset(value.map(|v| v as u32)),
         Target::Exposure => larp_gpu::planes::ask_exposure(value.unwrap_or(0.0)),
+        Target::ColorFilter => larp_gpu::color_filter::ask(value),
         Target::HudPlacement => larp_gpu::hud_layout::ask_placement(value.unwrap_or(0.0)),
         Target::HudScale => larp_gpu::hud_layout::ask_scale(value.unwrap_or(1.0)),
         Target::FrameGenerator => larp_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
@@ -993,6 +1011,7 @@ fn ours_status(target: Target) -> String {
         | Target::NeuralRenderingAutoMask
         | Target::NeuralRenderingPreset => larp_gpu::dlss::nr::status(),
         Target::Exposure => larp_gpu::planes::exposure_status(),
+        Target::ColorFilter => larp_gpu::color_filter::status(),
         Target::HudPlacement | Target::HudScale => String::new(),
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
         Target::TextureDetail => larp_gpu::cardmem::texture_drop_status(),
@@ -1316,6 +1335,20 @@ pub fn load(path: PathBuf) {
         .or(dof_from_file)
         .unwrap_or(true);
     set_dof_enabled(dof_initial);
+    let dark_edges_initial = std::env::var("LARP_DARK_EDGES")
+        .ok()
+        .as_deref()
+        .and_then(parse_dof_value)
+        .or_else(|| menu_value(&path, "dark_edges").as_deref().and_then(parse_dof_value))
+        .unwrap_or(true);
+    larp_gpu::shader_cache::ask_dark_edges(dark_edges_initial);
+    let heat_haze_initial = std::env::var("LARP_HEAT_HAZE")
+        .ok()
+        .as_deref()
+        .and_then(parse_dof_value)
+        .or_else(|| menu_value(&path, "heat_haze").as_deref().and_then(parse_dof_value))
+        .unwrap_or(true);
+    larp_gpu::shader_cache::ask_heat_haze(heat_haze_initial);
     ingame::set_style(true);
     if std::env::var_os("LARP_MIXED_INPUT").is_none()
         && let Some(on) = menu_value(&path, "mixed_input").as_deref().and_then(parse_dof_value)
@@ -1646,6 +1679,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::HudPlacement
             | Target::HudScale
             | Target::Exposure
+            | Target::ColorFilter
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -1713,6 +1747,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::HudPlacement
             | Target::HudScale
             | Target::Exposure
+            | Target::ColorFilter
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail

@@ -561,7 +561,7 @@
         "look.section.frame_warp_exp": "Frame Warp (Deneysel)",
         "setting.ray_reconstruction.label": "Ray Reconstruction",
         "setting.upscaler_sharpener.label": "Keskinleştirme",
-        "setting.texture_bias.label": "Doku Keskinliği",
+        "setting.texture_bias.label": "Doku netliği",
         "setting.dlss_preset.label": "DLSS Ön Ayarı",
         "setting.mfg_unlocker.label": "MFG Unlocker (RTX 20/30/40)",
         "setting.xess_fg.label": "XeSS Frame Generation",
@@ -625,6 +625,13 @@
         "look.start.menu_opacity.label": "Menü opaklığı (F10)",
         "look.start.hide_pipeline_banner.label": "Gölgelendirici ilerlemesini gizle",
         "look.start.mixed_input.label": "Karma giriş",
-        "look.start.mixed_input.about": "Oyun kumandası ile klavye/fareyi birlikte kullanır; kapalıyken etkin kumanda kontrolü devralır."
+        "look.start.mixed_input.about": "Oyun kumandası ile klavye/fareyi birlikte kullanır; kapalıyken etkin kumanda kontrolü devralır.",
+        "setting.color_filter.label": "Renk filtresi",
+        "setting.color_filter.about": "Görüntüdeki sarı tonu azaltır. %0 değişikliği kapatır; %100 en güçlü düzeltmeyi uygular.",
+        "look.start.dark_edges.label": "Koyu ekran kenarları",
+        "look.start.dark_edges.about": "Son işlemede ekran kenarı karartma gradyanı (LARP_DARK_EDGES).",
+        "look.start.heat_haze.label": "Isı puslanması",
+        "look.start.heat_haze.about": "Sıcak yollar ve motorlar üzerindeki hava titreşimi (LARP_HEAT_HAZE).",
+        "setting.texture_bias.about": "Ölçekleyici doku LOD sapmasını ayarlar: Net en yüksek ayrıntıyı korur; Dengeli ve Yumuşak ince desen titreşimini azaltır."
     }
 }

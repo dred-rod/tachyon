@@ -564,7 +564,7 @@
         "look.section.frame_warp_exp": "Frame Warp（实验性）",
         "setting.ray_reconstruction.label": "Ray Reconstruction",
         "setting.upscaler_sharpener.label": "锐化方式",
-        "setting.texture_bias.label": "纹理锐度",
+        "setting.texture_bias.label": "纹理清晰度",
         "setting.dlss_preset.label": "DLSS 预设",
         "setting.mfg_unlocker.label": "MFG Unlocker (RTX 20/30/40)",
         "setting.xess_fg.label": "XeSS Frame Generation",
@@ -628,6 +628,13 @@
         "look.start.menu_opacity.label": "菜单不透明度 (F10)",
         "look.start.hide_pipeline_banner.label": "隐藏着色器进度",
         "look.start.mixed_input.label": "混合输入",
-        "look.start.mixed_input.about": "同时使用手柄和键鼠；关闭时由当前手柄接管控制。"
+        "look.start.mixed_input.about": "同时使用手柄和键鼠；关闭时由当前手柄接管控制。",
+        "setting.color_filter.label": "色彩滤镜",
+        "setting.color_filter.about": "减弱画面中的偏黄色调。0% 保持原样；100% 为最强校正。",
+        "look.start.dark_edges.label": "屏幕暗边",
+        "look.start.dark_edges.about": "后处理中的屏幕边缘暗角渐变（LARP_DARK_EDGES）。",
+        "look.start.heat_haze.label": "热浪",
+        "look.start.heat_haze.about": "炙热路面和引擎上方的热空气扭曲（LARP_HEAT_HAZE）。",
+        "setting.texture_bias.about": "控制超分纹理 LOD 偏移：清晰保留最大细节；均衡和柔和可减少细密纹理闪烁。"
     }
 }

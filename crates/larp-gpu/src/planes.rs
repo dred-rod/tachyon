@@ -39,6 +39,7 @@ cbuffer Params : register(b0) {
     float exposure_mul;
     float paper_white_nits;
     uint flags;
+    float reduction;
 };
 struct Corner {
     float4 at : SV_Position;
@@ -60,6 +61,30 @@ float3 linear_to_pq(float3 nits) {
     float3 y = saturate(nits / 10000.0);
     float3 p = pow(y, 0.1593017578125);
     return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), 78.84375);
+}
+float3 srgb_to_linear(float3 v) {
+    v = saturate(v);
+    return lerp(v / 12.92, pow((v + 0.055) / 1.055, 2.4), step(0.04045, v));
+}
+float3 linear_to_srgb(float3 v) {
+    v = saturate(v);
+    return lerp(v * 12.92, 1.055 * pow(max(v, 1e-8), 1.0 / 2.4) - 0.055, step(0.0031308, v));
+}
+float4 correct_scene(Corner c) : SV_Target {
+    float4 col = plane.Sample(stretch, c.uv);
+    if (reduction > 0.0) {
+        bool hdr = (flags & 1u) != 0u;
+        bool srgb_view = (flags & 4u) != 0u;
+        float3 rgb = hdr ? pq_to_linear(col.rgb) : (srgb_view ? col.rgb : srgb_to_linear(col.rgb));
+        // Only neutralise the excess shared by red and green. Limit the
+        // blue lift to 30% of its light so saturated yellows stay yellow.
+        float lift = reduction * clamp(min(rgb.r, rgb.g) - rgb.b, 0.0, 0.30 * rgb.b);
+        // Subtract the added luminance in BT.2020 or BT.709, respectively.
+        rgb += lift * (float3(0.0, 0.0, 1.0) - (hdr ? 0.0593 : 0.0722));
+        if (lift > 0.0 || srgb_view)
+            col.rgb = hdr ? linear_to_pq(rgb) : linear_to_srgb(rgb);
+    }
+    return col;
 }
 // Area-filter fetch: bilinear when upscaling/1:1, exact texel-coverage box
 // integral when downscaling (e.g. 3840x2160 HUD plane over 1440p/1080p) so thin UI text never shimmers.
@@ -162,7 +187,7 @@ struct Pass {
     step: u32,
     next: AtomicU32,
     root: ID3D12RootSignature,
-    made: Mutex<Vec<(i32, bool, Option<ID3D12PipelineState>)>>,
+    made: Mutex<Vec<(i32, PassKind, Option<ID3D12PipelineState>)>>,
 }
 
 // SAFETY: D3D12 objects are free-threaded.
@@ -206,7 +231,7 @@ impl Pass {
                     Constants: D3D12_ROOT_CONSTANTS {
                         ShaderRegister: 0,
                         RegisterSpace: 0,
-                        Num32BitValues: 3,
+                        Num32BitValues: 4,
                     },
                 },
                 ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
@@ -258,28 +283,29 @@ impl Pass {
         }
     }
 
-    /// The pipeline that draws into a target of `format`, blending over it
-    /// (`blend`) or not.
-    fn pipeline(&self, device: &ID3D12Device, format: DXGI_FORMAT, blend: bool) -> Option<ID3D12PipelineState> {
+    /// Pipeline for the target format and the layer being drawn.
+    fn pipeline(&self, device: &ID3D12Device, format: DXGI_FORMAT, kind: PassKind) -> Option<ID3D12PipelineState> {
         let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, _, pipeline)) = made.iter().find(|m| (m.0, m.1) == (format.0, blend)) {
+        if let Some((_, _, pipeline)) = made.iter().find(|m| (m.0, m.1) == (format.0, kind)) {
             return pipeline.clone();
         }
-        let pipeline = match self.make(device, format, blend) {
+        let pipeline = match self.make(device, format, kind) {
             Ok(pipeline) => Some(pipeline),
             Err(e) => {
-                tracing::warn!(error = %e, format = format.0, blend, "present planes: no pipeline to draw one, it is not shown");
+                tracing::warn!(error = %e, format = format.0, ?kind, "present planes: no pipeline to draw one, it is not shown");
                 None
             }
         };
-        made.push((format.0, blend, pipeline.clone()));
+        made.push((format.0, kind, pipeline.clone()));
         pipeline
     }
 
-    fn make(&self, device: &ID3D12Device, format: DXGI_FORMAT, blend: bool) -> windows::core::Result<ID3D12PipelineState> {
+    fn make(&self, device: &ID3D12Device, format: DXGI_FORMAT, kind: PassKind) -> windows::core::Result<ID3D12PipelineState> {
         use windows::core::s;
         let vs = crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1"))?;
-        let ps = crate::host::compile(SOURCE, s!("texel"), s!("ps_5_1"))?;
+        let entry = if kind == PassKind::Corrected { s!("correct_scene") } else { s!("texel") };
+        let ps = crate::host::compile(SOURCE, entry, s!("ps_5_1"))?;
+        let blend = kind == PassKind::Overlay;
         let code = |bytes: &[u8]| D3D12_SHADER_BYTECODE { pShaderBytecode: bytes.as_ptr().cast(), BytecodeLength: bytes.len() };
         let mut blending = D3D12_BLEND_DESC::default();
         blending.RenderTarget[0] = D3D12_RENDER_TARGET_BLEND_DESC {
@@ -370,6 +396,29 @@ pub(crate) fn aspect_viewport(buf: [u32; 2]) -> Option<D3D12_VIEWPORT> {
     aspect_viewport_for(buf, win)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PassKind {
+    Scene,
+    Overlay,
+    Corrected,
+}
+
+impl Layer {
+    fn kind(&self) -> PassKind {
+        match self {
+            Self::Scene => PassKind::Scene,
+            Self::Overlay => PassKind::Overlay,
+            Self::Corrected(_) => PassKind::Corrected,
+        }
+    }
+}
+
+pub(crate) enum Layer {
+    Scene,
+    Overlay,
+    Corrected(f32),
+}
+
 #[inline(never)]
 pub(crate) fn record(
     host: &crate::host::Host,
@@ -381,8 +430,31 @@ pub(crate) fn record(
     viewed: DXGI_FORMAT,
     blend: bool,
 ) -> bool {
+    record_layer(
+        host,
+        list,
+        back,
+        size,
+        format,
+        plane,
+        viewed,
+        if blend { Layer::Overlay } else { Layer::Scene },
+    )
+}
+
+#[inline(never)]
+pub(crate) fn record_layer(
+    host: &crate::host::Host,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    size: [u32; 2],
+    format: DXGI_FORMAT,
+    plane: &ID3D12Resource,
+    viewed: DXGI_FORMAT,
+    layer: Layer,
+) -> bool {
     let Some(pass) = pass(&host.device) else { return false };
-    let Some(pipeline) = pass.pipeline(&host.device, format, blend) else { return false };
+    let Some(pipeline) = pass.pipeline(&host.device, format, layer.kind()) else { return false };
     let slot = pass.next.fetch_add(1, Ordering::Relaxed) % VIEWS;
     let view = D3D12_SHADER_RESOURCE_VIEW_DESC {
         Format: viewed,
@@ -405,18 +477,30 @@ pub(crate) fn record(
         list.SetPipelineState(&pipeline);
         list.SetGraphicsRootDescriptorTable(0, gpu);
         let hdr = crate::hdr::hdr_active();
+        let blend = matches!(layer, Layer::Overlay);
         let exposure_mul = if blend { 1.0f32 } else { exposure_ev().exp2() };
         let paper_white = crate::hdr::paper_white();
-        let flags: u32 = if hdr && blend {
+        let mut flags: u32 = if hdr && blend {
             2
         } else if hdr {
             1
         } else {
             0
         };
-        let constants = [exposure_mul.to_bits(), paper_white.to_bits(), flags];
+        let reduction = if let Layer::Corrected(strength) = layer {
+            if matches!(
+                viewed,
+                DXGI_FORMAT_R8G8B8A8_UNORM_SRGB | DXGI_FORMAT_B8G8R8A8_UNORM_SRGB
+            ) {
+                flags |= 4;
+            }
+            strength
+        } else {
+            0.0
+        };
+        let constants = [exposure_mul.to_bits(), paper_white.to_bits(), flags, reduction.to_bits()];
         list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
-        let window_viewport = aspect_viewport(size);
+        let window_viewport = if matches!(layer, Layer::Corrected(_)) { None } else { aspect_viewport(size) };
         let mut vp = window_viewport.unwrap_or(D3D12_VIEWPORT {
             TopLeftX: 0.0,
             TopLeftY: 0.0,

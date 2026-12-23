@@ -580,7 +580,7 @@
         "look.section.frame_warp_exp": "Frame Warp (Экспериментально)",
         "setting.ray_reconstruction.label": "Ray Reconstruction",
         "setting.upscaler_sharpener.label": "Метод резкости",
-        "setting.texture_bias.label": "Резкость текстур",
+        "setting.texture_bias.label": "Чёткость текстур",
         "setting.dlss_preset.label": "Пресет DLSS",
         "setting.mfg_unlocker.label": "MFG Unlocker (RTX 20/30/40)",
         "setting.xess_fg.label": "XeSS Frame Generation",
@@ -643,6 +643,13 @@
         "look.start.menu_scale.label": "Размер меню (F10)",
         "look.start.hide_pipeline_banner.label": "Скрывать индикатор шейдеров",
         "look.start.mixed_input.label": "Совмещённый ввод",
-        "look.start.mixed_input.about": "Использовать геймпад и клавиатуру/мышь одновременно; если выключено — активный геймпад перехватывает управление."
+        "look.start.mixed_input.about": "Использовать геймпад и клавиатуру/мышь одновременно; если выключено — активный геймпад перехватывает управление.",
+        "setting.color_filter.label": "Цветовой фильтр",
+        "setting.color_filter.about": "Уменьшает жёлтый оттенок картинки. 0% оставляет без изменений; 100% даёт максимальную коррекцию.",
+        "look.start.dark_edges.label": "Тёмные края экрана",
+        "look.start.dark_edges.about": "Градиент затемнения по краям экрана в постобработке (LARP_DARK_EDGES).",
+        "look.start.heat_haze.label": "Марево",
+        "look.start.heat_haze.about": "Искажение воздуха над горячим асфальтом и двигателями (LARP_HEAT_HAZE).",
+        "setting.texture_bias.about": "Управляет LOD-сдвигом текстур апскейлера: «Чёткие» сохраняют максимальную детализацию; «Сбалансированные» и «Мягкие» уменьшают рябь на мелких узорах."
     }
 }

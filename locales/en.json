@@ -578,7 +578,7 @@
         "look.section.frame_warp_exp": "Frame Warp (Experimental)",
         "setting.ray_reconstruction.label": "Ray Reconstruction",
         "setting.upscaler_sharpener.label": "Sharpener",
-        "setting.texture_bias.label": "Texture sharpness",
+        "setting.texture_bias.label": "Texture crispness",
         "setting.dlss_preset.label": "DLSS Preset",
         "setting.mfg_unlocker.label": "MFG Unlocker (RTX 20/30/40)",
         "setting.xess_fg.label": "XeSS Frame Generation",
@@ -641,6 +641,13 @@
         "look.start.menu_scale.label": "Menu Scale (F10)",
         "look.start.hide_pipeline_banner.label": "Hide shader progress",
         "look.start.mixed_input.label": "Mixed input",
-        "look.start.mixed_input.about": "Uses controller and keyboard/mouse together; off lets an active controller take over."
+        "look.start.mixed_input.about": "Uses controller and keyboard/mouse together; off lets an active controller take over.",
+        "setting.color_filter.label": "Colour filter",
+        "setting.color_filter.about": "Reduces the yellow cast in the picture. 0% leaves it unchanged; 100% gives the strongest correction.",
+        "look.start.dark_edges.label": "Dark screen edges",
+        "look.start.dark_edges.about": "The screen-edge darkening gradient in post-processing (LARP_DARK_EDGES).",
+        "look.start.heat_haze.label": "Heat haze",
+        "look.start.heat_haze.about": "Shimmer above hot roads and engines (LARP_HEAT_HAZE).",
+        "setting.texture_bias.about": "Controls upscaler texture mip LOD bias: Crisp keeps full negative bias for maximum detail; Balanced and Soft reduce fine-pattern shimmer."
     }
 }

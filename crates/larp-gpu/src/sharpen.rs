@@ -30,6 +30,8 @@ pub enum Mode {
     Cas = 1,
     /// NVIDIA Image Scaling, sharpening only.
     Nis = 2,
+    /// Clamped halo-free Luma sharpening with soft-gradient (sky/cloud) damping.
+    Luma = 3,
 }
 
 impl Mode {
@@ -37,6 +39,7 @@ impl Mode {
         match v {
             1 => Self::Cas,
             2 => Self::Nis,
+            3 => Self::Luma,
             _ => Self::Rcas,
         }
     }
@@ -46,6 +49,7 @@ impl Mode {
             Self::Rcas => "AMD RCAS",
             Self::Cas => "AMD CAS",
             Self::Nis => "NVIDIA NIS",
+            Self::Luma => "Luma (halo-free)",
         }
     }
 
@@ -92,6 +96,7 @@ pub fn mode() -> Mode {
             {
                 "cas" | "1" => Mode::Cas,
                 "nis" | "2" => Mode::Nis,
+                "luma" | "3" => Mode::Luma,
                 _ => Mode::Rcas,
             };
             MODE.store(m as u32, Relaxed);
@@ -112,7 +117,7 @@ const VIEWS: u32 = 64;
 const FIRST: [u32; 6] = [0; 6];
 
 /// Why the pass was given up for the run.
-static GIVEN_UP: [OnceLock<String>; 3] = [const { OnceLock::new() }; 3];
+static GIVEN_UP: [OnceLock<String>; 4] = [const { OnceLock::new() }; 4];
 /// The frame of the last DLSS evaluation ([`record`]; 0: none yet) and
 /// whether it was HDR.
 static LAST_DLSS: AtomicU64 = AtomicU64::new(0);
@@ -360,8 +365,7 @@ void main(uint3 tid : SV_DispatchThreadID) {
     float max_lin = max(max(max(max3(b_lin), max3(d_lin)), max(max3(f_lin), max3(h_lin))), max3(e_lin));
     float s = saturate(g_strength);
 
-#if SHARPEN_CAS
-    // AMD FidelityFX CAS (Contrast Adaptive Sharpening) with 3x3 soft min/max.
+#if SHARPEN_CAS || SHARPEN_LUMA
     float3 a_lin = sanitize(load_clamped(pos + int2(-1, -1)).rgb);
     float3 c_lin = sanitize(load_clamped(pos + int2( 1, -1)).rgb);
     float3 g_lin = sanitize(load_clamped(pos + int2(-1,  1)).rgb);
@@ -371,7 +375,10 @@ void main(uint3 tid : SV_DispatchThreadID) {
     float3 g = to_work(g_lin);
     float3 i = to_work(i_lin);
     max_lin = max(max_lin, max(max(max3(a_lin), max3(c_lin)), max(max3(g_lin), max3(i_lin))));
+#endif
 
+#if SHARPEN_CAS
+    // AMD FidelityFX CAS (Contrast Adaptive Sharpening) with 3x3 soft min/max.
     float3 mnRGB = min(min(min(d, e), min(f, b)), h);
     float3 mnRGB2 = min(mnRGB, min(min(a, c), min(g, i)));
     mnRGB += mnRGB2;
@@ -386,6 +393,29 @@ void main(uint3 tid : SV_DispatchThreadID) {
     float3 wRGB = ampRGB * (-0.2 * s);
     float3 rcpWeightRGB = rcp(1.0 + 4.0 * wRGB);
     float3 outRGB = (b * wRGB + d * wRGB + f * wRGB + h * wRGB + e) * rcpWeightRGB;
+#elif SHARPEN_LUMA
+    // Halo-free Clamped LumaSharpen with soft-gradient (sky/cloud) damping.
+    float aL = fast_luma(a);
+    float bL = fast_luma(b);
+    float cL = fast_luma(c);
+    float dL = fast_luma(d);
+    float eL = fast_luma(e);
+    float fL = fast_luma(f);
+    float gL = fast_luma(g);
+    float hL = fast_luma(h);
+    float iL = fast_luma(i);
+
+    float blurL = (aL + cL + gL + iL + 2.0 * (bL + dL + fL + hL) + 4.0 * eL) * (1.0 / 16.0);
+    float mnL = min(min(min(aL, cL), min(gL, iL)), min(min(min(bL, dL), min(fL, hL)), eL));
+    float mxL = max(max(max(aL, cL), max(gL, iL)), max(max(max(bL, dL), max(fL, hL)), eL));
+
+    float detail = smoothstep(0.015, 0.08, mxL - mnL);
+    float sharpL = clamp(eL + (eL - blurL) * (4.2 * s * detail), mnL, mxL);
+    float delta = sharpL - eL;
+
+    float3 mnRGB = min(min(d, e), min(f, min(b, h)));
+    float3 mxRGB = max(max(d, e), max(f, max(b, h)));
+    float3 outRGB = clamp(e + delta, mnRGB, mxRGB);
 #else
     float3 outRGB = rcas_filter(b, d, e, f, h, s);
 #endif
@@ -399,9 +429,10 @@ fn source(mode: Mode, hdr: bool) -> String {
         return nis_source(hdr);
     }
     format!(
-        "#define SHARPEN_HDR {}\n#define SHARPEN_CAS {}\n{SHADER_BODY}",
+        "#define SHARPEN_HDR {}\n#define SHARPEN_CAS {}\n#define SHARPEN_LUMA {}\n{SHADER_BODY}",
         u8::from(hdr),
         u8::from(mode == Mode::Cas),
+        u8::from(mode == Mode::Luma),
     )
 }
 
@@ -415,7 +446,7 @@ struct Pass {
     next: AtomicU32,
     root: ID3D12RootSignature,
     nis_root: OnceLock<windows::core::Result<ID3D12RootSignature>>,
-    pipelines: [OnceLock<Option<ID3D12PipelineState>>; 6],
+    pipelines: [OnceLock<Option<ID3D12PipelineState>>; 8],
     copy: Mutex<Option<ID3D12Resource>>,
 }
 
@@ -429,7 +460,7 @@ fn pass(device: &ID3D12Device) -> Option<&'static Pass> {
     PASS.get_or_init(|| {
         Pass::new(device)
             .map_err(|e| {
-                for mode in [Mode::Rcas, Mode::Cas, Mode::Nis] {
+                for mode in [Mode::Rcas, Mode::Cas, Mode::Nis, Mode::Luma] {
                     give_up(mode, format!("its heap or root signature ({e})"));
                 }
             })
@@ -513,7 +544,7 @@ impl Pass {
                 next: AtomicU32::new(0),
                 root,
                 nis_root: OnceLock::new(),
-                pipelines: [const { OnceLock::new() }; 6],
+                pipelines: [const { OnceLock::new() }; 8],
                 copy: Mutex::new(None),
             })
         }
@@ -689,6 +720,7 @@ pub(crate) fn record(list: &HostList, state: &mut crate::draw::State, output: *m
         Mode::Rcas => "layer: AMD RCAS sharpening of DLSS's picture",
         Mode::Cas => "layer: AMD CAS sharpening of DLSS's picture",
         Mode::Nis => "layer: NVIDIA NIS sharpening of DLSS's picture",
+        Mode::Luma => "layer: Luma halo-free sharpening of DLSS's picture",
     };
     crate::cardzones::own(list, zone_name);
     #[cfg(feature = "diagnostics")]
@@ -773,6 +805,8 @@ mod tests {
             ("CAS linear HDR", Mode::Cas, true),
             ("NIS SDR", Mode::Nis, false),
             ("NIS linear HDR", Mode::Nis, true),
+            ("Luma SDR", Mode::Luma, false),
+            ("Luma linear HDR", Mode::Luma, true),
         ] {
             let src = source(mode, hdr);
             let bytecode = crate::host::compile(&src, s!("main"), s!("cs_5_1"))

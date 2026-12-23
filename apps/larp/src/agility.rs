@@ -51,6 +51,61 @@ pub fn choose() {
     eprintln!("D3D12 runtime: asking Windows for SDK version {version} ({why})");
 }
 
+/// Asks Direct3D 12 for GPU upload heaps on Windows before 11 24H2 (build 26100)
+/// via `D3D12GPUUploadHeapsOnUnsupportedOS`, right after [`choose`] and before any device.
+pub fn ask_for_upload_heaps() {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+    #[repr(C)]
+    struct Guid(u32, u16, u16, [u8; 8]);
+    const ON_UNSUPPORTED_OS: Guid = Guid(0x45dc_51f3, 0x767f, 0x4588, [0xb2, 0x06, 0x0b, 0xaa, 0x2b, 0x16, 0xfb, 0xae]);
+    #[repr(C)]
+    struct OsVersion {
+        size: u32,
+        major: u32,
+        minor: u32,
+        build: u32,
+        platform: u32,
+        service_pack: [u16; 128],
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(info: *mut OsVersion) -> i32;
+    }
+    #[link(name = "d3d12")]
+    unsafe extern "system" {
+        fn D3D12EnableExperimentalFeatures(
+            count: u32,
+            ids: *const Guid,
+            configs: *const std::ffi::c_void,
+            sizes: *const u32,
+        ) -> i32;
+    }
+    if std::env::var("LARP_AGILITY").is_ok_and(|v| matches!(v.trim(), "0" | "off" | "system")) {
+        return;
+    }
+    // SAFETY: ntdll is loaded in every process; the export is only looked up, not called.
+    let wine = unsafe {
+        let ntdll = GetModuleHandleA(c"ntdll.dll".as_ptr().cast());
+        !ntdll.is_null() && GetProcAddress(ntdll, c"wine_get_version".as_ptr().cast()).is_some()
+    };
+    let mut version =
+        OsVersion { size: size_of::<OsVersion>() as u32, major: 0, minor: 0, build: 0, platform: 0, service_pack: [0; 128] };
+    // SAFETY: fills the structure, whose size it is told.
+    let build = (unsafe { RtlGetVersion(&mut version) } >= 0).then_some(version.build);
+    if wine || !build.is_some_and(|b| b < 26100) {
+        return;
+    }
+    // SAFETY: one feature id and no configuration structs.
+    let hr = unsafe { D3D12EnableExperimentalFeatures(1, &ON_UNSUPPORTED_OS, std::ptr::null(), std::ptr::null()) };
+    if hr >= 0 {
+        eprintln!("D3D12 runtime: GPU upload heaps asked for (Windows build {})", build.unwrap_or(0));
+    } else {
+        eprintln!(
+            "D3D12 runtime: GPU upload heaps not asked for ({hr:#010x}): Windows developer mode is off, or the runtime is older than 1.615"
+        );
+    }
+}
+
 /// The Agility SDK version of a `D3D12Core.dll` (its file version is
 /// `1.<sdk>.<patch>.0`, e.g. 1.620.2.0): from its `VS_FIXEDFILEINFO`.
 fn agility_version(dll: &[u8]) -> Option<u32> {

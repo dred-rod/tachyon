@@ -121,6 +121,8 @@ mod lower;
 mod made;
 mod meshexact;
 mod own_bits;
+mod postfx;
+pub use postfx::{Strips, postfx_strips_for, with_postfx_strips};
 mod rect;
 mod sampler;
 mod shader;
@@ -821,6 +823,7 @@ fn translated_program(c: &Container) -> Result<NativeProgram, ShaderError> {
             what: "a container without a vertex, pixel, compute or mesh program",
         })?;
     tile_balance::apply(c.raw, &mut native);
+    postfx::apply(&mut native);
     Ok(native)
 }
 
@@ -1380,6 +1383,23 @@ fn choose_form(
             Some((p, st, io, res))
         })
     };
+    if lower::host_uses_wave64()
+        && matches!(&original, Err(ShaderError::Unsupported { what, .. }) if lower::needs_every_lane(what))
+    {
+        let forms = [ir::without_early_outs(p), ir::without_skips(p, false), ir::without_skips(p, true)];
+        for (qp, qst, qio, qres) in forms.into_iter().filter_map(form).collect::<Vec<_>>().iter() {
+            if let Ok((chosen, _)) = emit_program(c, native, qp, qst, qio, qres) {
+                return Ok(chosen);
+            }
+        }
+        let third = form(ir::without_skips(p, true));
+        for base in [third.as_ref().map(|(qp, ..)| qp), Some(p)].into_iter().flatten() {
+            let first = std::ptr::eq(base, p).then_some((st, io, res));
+            if let Ok((chosen, _)) = widen(c, native, base, false, first) {
+                return Ok(chosen);
+            }
+        }
+    }
     if stuck && native.stage == HwStage::Cs && native.wave64 && host_uses_wave32() {
         // A program named in [`by_hash`]: as the console runs it, two console lanes to a
         // host thread ([`lane_pairs`]).

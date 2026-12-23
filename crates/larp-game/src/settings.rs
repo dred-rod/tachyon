@@ -73,6 +73,8 @@ pub enum Target {
     /// Upscaler mip LOD bias softening in levels (`larp_gpu::sampler::set_upscaler_bias`):
     /// negative = auto by render scale, 0.0..=2.0 = manual offset.
     TextureBias,
+    /// Live reduction of the picture's yellow cast (`larp_gpu::color_filter`).
+    ColorFilter,
     /// Native HDR tone mapping & grading (`larp_gpu::tonemap`, `b13 space50`).
     HdrTonemap { field: u8 },
     /// Opt-in NVAPI CPU-Visible VRAM (CVV) for NVIDIA GPUs with Resizable BAR /
@@ -123,6 +125,7 @@ impl Target {
             Target::NeuralRenderingAutoMask => Some("on"),
             Target::NeuralRenderingPreset => Some("auto"),
             Target::Exposure => Some("0.0 EV"),
+            Target::ColorFilter => Some("0%"),
             Target::HudPlacement => Some("centered"),
             Target::HudScale => Some("100%"),
             Target::Reflex => Some("on"),
@@ -171,6 +174,7 @@ impl Target {
             | Target::HudPlacement
             | Target::HudScale
             | Target::Exposure
+            | Target::ColorFilter
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -458,7 +462,7 @@ pub const SETTINGS: &[Setting] = &[
         label: "Sharpener",
         about: "HDR-safe sharpening filter for DLSS/XeSS: AMD RCAS (anti-ringing + denoise, default), AMD CAS (3x3 micro-contrast), or NVIDIA NIS.",
         target: Target::Sharpener,
-        choices: &[c("rcas", 0.0), c("cas", 1.0), c("nis", 2.0)],
+        choices: &[c("rcas", 0.0), c("cas", 1.0), c("nis", 2.0), c("luma", 3.0)],
         when: When::Now,
         env: Some("LARP_SHARPEN_MODE"),
     },
@@ -581,6 +585,22 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("50%", 0.5), c("75%", 0.75), c("100%", 1.0), c("125%", 1.25), c("150%", 1.5)],
         when: When::Now,
         env: Some("LARP_HUD_SCALE"),
+    },
+    Setting {
+        key: "color_filter",
+        page: Page::Picture,
+        label: "Colour filter",
+        about: "Reduces the yellow cast in the picture. 0% leaves it unchanged; 100% gives the strongest correction.",
+        target: Target::ColorFilter,
+        choices: &[
+            c("0%", 0.0),
+            c("25%", 25.0),
+            c("50%", 50.0),
+            c("75%", 75.0),
+            c("100%", 100.0),
+        ],
+        when: When::Now,
+        env: Some("LARP_COLOR_FILTER"),
     },
     Setting {
         key: "exposure",
@@ -752,19 +772,13 @@ pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "texture_bias",
         page: Page::Picture,
-        label: "Texture sharpness bias",
-        about: "Upscaler mip LOD bias offset (auto adjusts by render scale to keep textures sharp without moire; 0 uses raw title bias).",
+        label: "Texture crispness",
+        about: "Controls upscaler texture mip LOD bias: Crisp keeps full negative bias for maximum detail; Balanced and Soft reduce fine-pattern shimmer.",
         target: Target::TextureBias,
         choices: &[
-            c("auto", -1.0),
-            c("0", 0.0),
-            c("0.25", 0.25),
-            c("0.5", 0.5),
-            c("0.75", 0.75),
-            c("1", 1.0),
-            c("1.25", 1.25),
-            c("1.5", 1.5),
-            c("2", 2.0),
+            c("crisp", -1.0),
+            c("balanced", 0.5),
+            c("soft", 1.0),
         ],
         when: When::Now,
         env: Some("LARP_TEXTURE_BIAS"),

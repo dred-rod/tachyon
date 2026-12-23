@@ -523,6 +523,8 @@ fn main() -> Result<()> {
     let purge_delay = tune_mimalloc_purge_delay();
     larp_core::ram_hooks::register_post_warmup(post_warmup_mimalloc_collect);
     agility::choose();
+    #[cfg(windows)]
+    agility::ask_for_upload_heaps();
     larp_core::logging::init();
     larp_gpu::bug_bundle::set_commit(env!("LARP_SOURCE_COMMIT"));
     tracing::info!(

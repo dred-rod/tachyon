@@ -216,19 +216,19 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         "Display",
         &[
             ("Screen", &["+display_mode", "resolution", "+monitor", "frame_rate", "+vsync", "+no_tearing", "hud_placement", "hud_scale"]),
-            ("Brightness and HDR", &["gamma", "exposure", "hdr", "+hdr_auto", "hdr_paper_white", "hdr_game_nits", "hdr_peak_nits", "+hdr_tonemap", "+hdr_max_nits"]),
+            ("Brightness and HDR", &["gamma", "exposure", "color_filter", "hdr", "+hdr_auto", "hdr_paper_white", "hdr_game_nits", "hdr_peak_nits", "+hdr_tonemap", "+hdr_max_nits"]),
             ("Camera", &["first_person"]),
         ],
     ),
     (
         "Graphics",
         &[
-            ("Image quality", &["upscaler", "upscaler_mode", "ray_reconstruction", "rr_mode", "rr_preset", "upscaler_sharpener", "upscaler_sharpening", "texture_bias", "+dlss_preset"]),
-            ("Smoothness and response", &["frame_generation", "frame_generator", "+mfg_unlocker", "+xess_fg", "reflex", "frame_pacing"]),
+            ("Image quality", &["upscaler", "upscaler_mode", "ray_reconstruction", "rr_preset", "upscaler_sharpener", "upscaler_sharpening", "texture_bias", "+dlss_preset"]),
+            ("Smoothness and response", &["frame_generation", "frame_generator", "+mfg_unlocker", "reflex", "frame_pacing"]),
             ("Frame Warp (Experimental)", &["frame_warp", "frame_warp_with_fg", "frame_warp_reach"]),
             ("Shadows", &["+tiled_shadows", "+hair_tile_shadows"]),
             ("Detail", &["texture_detail", "+aniso_16", "lod_scale", "imposter_quality", "reflection_quality", "crowd_density", "traffic_density"]),
-            ("Effects", &["motion_blur", "+depth_of_field", "vignette", "aim_vignette"]),
+            ("Effects", &["motion_blur", "+depth_of_field", "vignette", "aim_vignette", "+dark_edges", "+heat_haze"]),
             ("Ray tracing", &["+rt_experimental", "+rt_ultra"]),
             ("Experimental", &["neural_rendering", "neural_rendering_scale", "neural_rendering_passes", "neural_rendering_style", "neural_rendering_strength", "neural_rendering_detail", "neural_rendering_local_tone", "neural_rendering_skin_detail", "neural_rendering_auto_mask", "neural_rendering_preset"]),
         ],
@@ -1143,6 +1143,8 @@ fn view(s: &State) -> View {
                     let label = larp_core::i18n::lookup(&label_key)
                         .unwrap_or_else(|| match o.key {
                             "depth_of_field" => "Depth of field",
+                            "dark_edges" => "Dark screen edges",
+                            "heat_haze" => "Heat haze",
                             "mixed_input" => "Mixed input",
                             _ => t(&label_key),
                         })
@@ -1377,6 +1379,8 @@ fn view(s: &State) -> View {
             let label = larp_core::i18n::lookup(&label_key)
                 .unwrap_or_else(|| match o.key {
                     "depth_of_field" => "Depth of field",
+                    "dark_edges" => "Dark screen edges",
+                    "heat_haze" => "Heat haze",
                     "mixed_input" => "Mixed input",
                     _ => t(&label_key),
                 })
@@ -1384,6 +1388,8 @@ fn view(s: &State) -> View {
             let about = larp_core::i18n::lookup(&about_key)
                 .unwrap_or_else(|| match o.key {
                     "depth_of_field" => "Toggles depth of field blur passes live (LARP_DOF).",
+                    "dark_edges" => "The screen-edge darkening gradient in post-processing (LARP_DARK_EDGES).",
+                    "heat_haze" => "Shimmer above hot roads and engines (LARP_HEAT_HAZE).",
                     "mixed_input" => "Uses controller and keyboard/mouse together; off lets an active controller take over (LARP_MIXED_INPUT).",
                     _ => t(&about_key),
                 })
@@ -1591,8 +1597,18 @@ fn with_size(s: &State, opt: &super::Opt, pick: Option<usize>, text: String) -> 
             "rcas" => "RCAS".to_owned(),
             "cas" => "CAS".to_owned(),
             "nis" => "NIS".to_owned(),
+            "luma" => "Luma".to_owned(),
             _ => text,
         },
+        "texture_bias" => {
+            let ru = larp_core::i18n::language().starts_with("ru");
+            match text.as_str() {
+                "crisp" | "auto" => (if ru { "Чёткие" } else { "Crisp" }).to_owned(),
+                "balanced" => (if ru { "Сбалансированные" } else { "Balanced" }).to_owned(),
+                "soft" => (if ru { "Мягкие" } else { "Soft" }).to_owned(),
+                _ => text,
+            }
+        }
         _ => text,
     };
     let (w, h) = output_size(s);

@@ -59,7 +59,7 @@ fn link(id: SettingId) -> Link {
         },
         SettingId::Sharpener => Link::Opt {
             key: "upscaler_sharpener",
-            picks: &["rcas", "cas", "nis"],
+            picks: &["rcas", "cas", "nis", "luma"],
         },
         SettingId::RtQuality => {
             Link::Kept { key: "rt_ultra", var: Some("LARP_RT_ULTRA"), values: &["", "crisp", "max", "auto"], takes: Takes::Start }

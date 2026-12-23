@@ -186,13 +186,7 @@ pub fn effective_upscaler() -> u32 {
     asked_upscaler()
 }
 
-fn asked_scale_bits(upscaler: u32) -> u32 {
-    if upscaler == DLSS_RR {
-        let rr = ASKED_RR_SCALE.load(Relaxed);
-        if rr != 0 {
-            return rr;
-        }
-    }
+fn asked_scale_bits(_upscaler: u32) -> u32 {
     ASKED_SCALE.load(Relaxed)
 }
 
@@ -394,15 +388,35 @@ fn taken() -> u64 {
     }
 }
 
+const RESET_SETTLE: std::time::Duration = std::time::Duration::from_millis(350);
+
+static RESET_SETTLING: std::sync::Mutex<Option<(u64, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+fn reset_settled(since: &mut Option<(u64, std::time::Instant)>, asked: u64, now: std::time::Instant) -> bool {
+    match *since {
+        Some((was, at)) if was == asked => now.saturating_duration_since(at) >= RESET_SETTLE,
+        _ => {
+            *since = Some((asked, now));
+            false
+        }
+    }
+}
+
 /// The title's render thread begins a frame: while what is asked is not
 /// what the title was answered with, its request for the frame reset is
 /// raised, here and on this thread so that the frame's end finds it at its
 /// first test (module comment), and at every frame until the reset has
-/// taken it.
+/// taken it, once what is asked has stayed the same for [`RESET_SETTLE`].
 pub fn render_frame_begins() {
     let request = RESET_REQUEST.load(Relaxed);
     let taken = TAKEN.load(Relaxed);
-    if request != 0 && taken != NOT_TAKEN && taken != asked_for() {
+    let asked = asked_for();
+    let mut since = RESET_SETTLING.lock().unwrap_or_else(|e| e.into_inner());
+    if taken == asked {
+        *since = None;
+        return;
+    }
+    if request != 0 && taken != NOT_TAKEN && taken != asked && reset_settled(&mut since, asked, std::time::Instant::now()) {
         // SAFETY: the title's global in its mapped image, a byte its own
         // code sets to 1 (`frame_reset_request`) and reads on its update
         // and render threads.

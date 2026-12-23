@@ -12,6 +12,10 @@ use anyhow::{Context, Result, bail};
 
 /// The driver setting: the size of the shader heap, in bytes (a DWORD).
 pub const SHADER_HEAP_SETTING: u32 = 0x001A_BC0F;
+/// The driver setting: the power management mode (`PREFERRED_PSTATE_ID`, a DWORD).
+pub const POWER_SETTING: u32 = 0x1057_EB71;
+/// Its value "Prefer maximum performance" (`PREFERRED_PSTATE_PREFER_MAX`).
+pub const POWER_PREFER_MAX: u32 = 1;
 /// The driver setting: the folder of the driver's own shader disk cache (a string).
 pub const SHADER_DISK_CACHE_PATH_SETTING: u32 = 0x0019_9FFF;
 /// The driver setting: the most the driver's shader disk cache keeps, MiB (a DWORD).
@@ -671,6 +675,7 @@ pub fn install(mb: u32, exes: &[String], settings: &[(u32, u32)]) -> Result<()> 
     }
     let write = |profile| {
         drs.set_dword(profile, SHADER_HEAP_SETTING, bytes)?;
+        drs.set_dword(profile, POWER_SETTING, POWER_PREFER_MAX)?;
         for &(id, value) in &dwords {
             drs.set_dword(profile, id, value)?;
         }

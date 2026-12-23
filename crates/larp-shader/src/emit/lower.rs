@@ -4132,6 +4132,12 @@ pub(super) fn wide_joins_switch() -> u8 {
     })
 }
 
+/// Whether the host's widest wave has 64 lanes (AMD): a console wave64 program then runs one
+/// console wave to one host wave, and none of the forms for two host waves apply.
+pub fn host_uses_wave64() -> bool {
+    host_max_wave() >= 64
+}
+
 pub fn host_uses_wave32() -> bool {
     // (lane pairs: lowered for waves of 64, which the pairing then makes of the host's)
     if LANE_PAIRS.get() {
@@ -6939,8 +6945,14 @@ impl<'a> Lower<'a> {
         // host waves know every lane runs that block.
         let made = self.def_block.get(&lo).copied();
         let whole = self.exchange.is_some() && !self.local && made.is_none_or(|b| self.all_lanes(b));
+        let whole = whole
+            || host_uses_wave64()
+                && self.exchange.is_none()
+                && self.halves.is_none()
+                && !self.local
+                && made.is_none_or(|b| self.whole_blocks().is_some_and(|w| w.get(b).copied().unwrap_or(false)));
         if !self.x.st.active.contains(&lo) && !whole {
-            if self.exchange.is_some() && !self.local {
+            if !self.local && (self.exchange.is_some() || self.halves.is_none() && host_uses_wave64()) {
                 need(made.unwrap_or(0));
             }
             return Err(MASK_ELSEWHERE);

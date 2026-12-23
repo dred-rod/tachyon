@@ -922,7 +922,7 @@ $runtimeDefaults = [ordered]@{
     LARP_W4_PLACED_SRV_CACHE = '1'
     LARP_COPY_MEMO = '0'
     LARP_DESC_WAIT_ON_ADDR = '0'
-    LARP_SENDPREP = '0'
+    LARP_SENDPREP = '1'
     LARP_PACKFILE_CACHE = '1'
     LARP_CARD_CLOCK = '0'
     LARP_XMEM_LAZY_COMMIT = '1'
@@ -1424,8 +1424,10 @@ function Set-FrameGenerationEnvironment($Options, [string]$SettingsPath, [string
         if ($mfgRequested -and (Test-Streamline $BinDir $env:LARP_STREAMLINE_DIR $env:LARP_DLSS_PATH)) {
             $env:LARP_FG_BACKEND = 'native'
         }
-    } elseif ($Options['streamline'] -ne 'off' -and -not $XessOn) {
+    } elseif ($mfgRequested -and $Options['streamline'] -ne 'off' -and -not $XessOn) {
         $env:LARP_FG_BACKEND = 'streamline'
+    } else {
+        $env:LARP_FG_BACKEND = 'native'
     }
 }
 # F11 in play: a screenshot (in HDR a .jxr and an SDR .png) in the install's screenshots folder,

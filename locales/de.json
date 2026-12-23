@@ -628,6 +628,13 @@
         "look.start.menu_opacity.label": "Menü-Transparenz (F10)",
         "look.start.hide_pipeline_banner.label": "Shader-Fortschritt ausblenden",
         "look.start.mixed_input.label": "Kombinierte Eingabe",
-        "look.start.mixed_input.about": "Controller und Tastatur/Maus gleichzeitig verwenden; deaktiviert übernimmt der aktive Controller."
+        "look.start.mixed_input.about": "Controller und Tastatur/Maus gleichzeitig verwenden; deaktiviert übernimmt der aktive Controller.",
+        "setting.color_filter.label": "Farbfilter",
+        "setting.color_filter.about": "Reduziert den Gelbstich im Bild. 0 % lässt ihn unverändert; 100 % ergibt die stärkste Korrektur.",
+        "look.start.dark_edges.label": "Dunkle Bildschirmränder",
+        "look.start.dark_edges.about": "Der Abdunkelungsgradient an den Bildschirmrändern im Post-Processing (LARP_DARK_EDGES).",
+        "look.start.heat_haze.label": "Hitzeflimmern",
+        "look.start.heat_haze.about": "Luftflimmern über heißen Straßen und Motoren (LARP_HEAT_HAZE).",
+        "setting.texture_bias.about": "Steuert den Mip-LOD-Bias des Upscalers: Scharf behält maximale Details; Ausgewogen und Weich reduzieren Flimmern."
     }
 }

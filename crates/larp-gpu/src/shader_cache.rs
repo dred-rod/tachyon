@@ -98,8 +98,11 @@ fn export_snapshot_of(cache: Option<&Cache>, dst: &std::path::Path) -> Result<()
 }
 
 fn program_flags(container: &[u8]) -> u8 {
+    let strips = postfx_strips(container);
     u8::from(larp_shader::emit::differs_by_diagnostics(container))
         | (u8::from(larp_shader::emit::learned_no_live_quads_takes(container)) << 1)
+        | (u8::from(strips.gradient) << 2)
+        | (u8::from(strips.heat_haze) << 3)
 }
 
 pub(crate) fn program_inputs(container: &[u8]) -> [u8; 32] {
@@ -384,10 +387,52 @@ impl CacheEntry {
 
 type Translation = (HostShader, Option<CacheEntry>);
 
+static KEEP_DARK_EDGES: AtomicBool = AtomicBool::new(true);
+static KEEP_HEAT_HAZE: AtomicBool = AtomicBool::new(true);
+static ASKED_POSTFX: OnceLock<larp_shader::emit::Strips> = OnceLock::new();
+
+pub fn ask_dark_edges(keep: bool) {
+    KEEP_DARK_EDGES.store(keep, Ordering::Relaxed);
+}
+
+pub fn ask_heat_haze(keep: bool) {
+    KEEP_HEAT_HAZE.store(keep, Ordering::Relaxed);
+}
+
+pub(crate) fn postfx_asked() -> larp_shader::emit::Strips {
+    *ASKED_POSTFX.get_or_init(|| {
+        let strips = larp_shader::emit::Strips {
+            gradient: !KEEP_DARK_EDGES.load(Ordering::Relaxed),
+            heat_haze: !KEEP_HEAT_HAZE.load(Ordering::Relaxed),
+        };
+        if strips.any() {
+            tracing::info!(
+                dark_edges = !strips.gradient,
+                heat_haze = !strips.heat_haze,
+                "screen effects left out (F10 dark_edges / heat_haze, LARP_DARK_EDGES / LARP_HEAT_HAZE = 0)"
+            );
+        }
+        strips
+    })
+}
+
+pub(crate) fn postfx_strips(container: &[u8]) -> larp_shader::emit::Strips {
+    let asked = postfx_asked();
+    if !asked.any() {
+        return larp_shader::emit::Strips::default();
+    }
+    larp_shader::emit::postfx_strips_for(container, asked)
+}
+
 /// The translation of a console shader container, from the cache when
 /// there is one.
 pub(crate) fn host_shader(container: &[u8]) -> Result<Translation, String> {
-    let translate = |c: &[u8]| larp_shader::emit::translate(c).map_err(|e| e.to_string());
+    let strips = postfx_strips(container);
+    let translate = |c: &[u8]| {
+        larp_shader::emit::with_postfx_strips(strips, || {
+            larp_shader::emit::translate(c).map_err(|e| e.to_string())
+        })
+    };
     translation(container, "shader.dxil", translate)
 }
 
@@ -400,7 +445,12 @@ pub fn translate_and_cache(container: &[u8]) -> Result<HostShader, String> {
 /// (`larp_shader::emit::translate_quad_masked`), from the cache when there
 /// is one: an entry of its own, beside the program's translation.
 pub(crate) fn host_shader_quad_masked(container: &[u8]) -> Result<Translation, String> {
-    let translate = |c: &[u8]| larp_shader::emit::translate_quad_masked(c).map_err(|e| e.to_string());
+    let strips = postfx_strips(container);
+    let translate = |c: &[u8]| {
+        larp_shader::emit::with_postfx_strips(strips, || {
+            larp_shader::emit::translate_quad_masked(c).map_err(|e| e.to_string())
+        })
+    };
     translation(container, "shader-quad-mask.dxil", translate)
 }
 

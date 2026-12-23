@@ -628,6 +628,13 @@
         "look.start.menu_opacity.label": "Opacité du menu (F10)",
         "look.start.hide_pipeline_banner.label": "Masquer la progression des shaders",
         "look.start.mixed_input.label": "Entrée mixte",
-        "look.start.mixed_input.about": "Utilise la manette et le clavier/souris ensemble ; désactivé, la manette active prend le relais."
+        "look.start.mixed_input.about": "Utilise la manette et le clavier/souris ensemble ; désactivé, la manette active prend le relais.",
+        "setting.color_filter.label": "Filtre de couleur",
+        "setting.color_filter.about": "Réduit la dominante jaune de l’image. 0 % la laisse intacte ; 100 % applique la correction maximale.",
+        "look.start.dark_edges.label": "Bords sombres",
+        "look.start.dark_edges.about": "Dégradé d’assombrissement sur les bords de l’écran en post-traitement (LARP_DARK_EDGES).",
+        "look.start.heat_haze.label": "Brume de chaleur",
+        "look.start.heat_haze.about": "Scintillement au-dessus des routes chaudes et des moteurs (LARP_HEAT_HAZE).",
+        "setting.texture_bias.about": "Contrôle le décalage LOD des textures : Nettes conserve la netteté maximale ; Équilibrées et Douces réduisent le scintillement."
     }
 }

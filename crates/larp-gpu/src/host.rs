@@ -18823,6 +18823,7 @@ struct Presenter {
     paced: std::collections::VecDeque<u64>,
     hwnd: HWND,
     meter: Meter,
+    filter: crate::color_filter::Filter,
 }
 
 /// The profiler's plots (`larp_tracy`), at each present: the frame's
@@ -20743,6 +20744,7 @@ impl Host {
         };
         match resized {
             Ok(()) => {
+                p.filter.resize();
                 (p.width, p.height, p.format) = (width, height, format);
                 crate::indirect::set_output_size(width, height);
                 crate::hdr::apply_swap_chain(&p.swap_chain, format);
@@ -20861,7 +20863,9 @@ impl Host {
             self.resize_presenter(p, width, height, format, frame)?;
         }
         let enhanced = crate::dlss::nr::present(self, shown, [width, height], format);
-        let shown = enhanced.as_deref().unwrap_or(shown);
+        let corrected = p.filter.present(self, enhanced.as_deref().unwrap_or(shown), [width, height], format);
+        let selected = corrected.or(enhanced);
+        let shown = selected.as_deref().unwrap_or(shown);
         // Frame generation shows the frame itself, behind the frames it
         // generates before it, unless the frame is read back at once.
         let shots = read_now(frame);
@@ -21302,6 +21306,7 @@ impl Host {
                 paced: std::collections::VecDeque::new(),
                 hwnd,
                 meter: Meter::new(),
+                filter: Default::default(),
             })
         }
     }

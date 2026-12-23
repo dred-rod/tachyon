@@ -626,6 +626,13 @@
         "look.start.menu_opacity.label": "Opacidad del menú (F10)",
         "look.start.hide_pipeline_banner.label": "Ocultar progreso de shaders",
         "look.start.mixed_input.label": "Entrada mixta",
-        "look.start.mixed_input.about": "Usa mando y teclado/ratón a la vez; desactivado deja que el mando activo tome el control."
+        "look.start.mixed_input.about": "Usa mando y teclado/ratón a la vez; desactivado deja que el mando activo tome el control.",
+        "setting.color_filter.label": "Filtro de color",
+        "setting.color_filter.about": "Reduce el tinte amarillo de la imagen. 0 % la deja igual; 100 % aplica la corrección máxima.",
+        "look.start.dark_edges.label": "Bordes oscuros",
+        "look.start.dark_edges.about": "Degradado de oscurecimiento en los bordes de la pantalla en posprocesado (LARP_DARK_EDGES).",
+        "look.start.heat_haze.label": "Calima",
+        "look.start.heat_haze.about": "Reverberación sobre carreteras calientes y motores (LARP_HEAT_HAZE).",
+        "setting.texture_bias.about": "Controla el sesgo LOD de texturas: Nítidas mantiene el detalle máximo; Equilibradas y Suaves reducen el parpadeo."
     }
 }

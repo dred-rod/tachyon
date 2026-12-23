@@ -76,10 +76,10 @@ fn backend_streamline_from(env: Option<&str>, preferred: bool, frame_warp: bool,
     if frame_warp && !with_fg {
         return false;
     }
-    let env_on = env
-        .map(|v| v.trim().to_ascii_lowercase())
-        .is_some_and(|v| v == "streamline" || v == "sl");
-    env_on || preferred
+    if let Some(v) = env.map(|v| v.trim().to_ascii_lowercase()).filter(|v| !v.is_empty()) {
+        return v == "streamline" || v == "sl";
+    }
+    preferred
 }
 
 /// Whether DLSS frame generation goes through Streamline: only with
@@ -2110,6 +2110,7 @@ pub(crate) mod tests {
         assert!(backend_streamline_from(Some("streamline"), false, false, true));
         assert!(backend_streamline_from(Some("SL"), false, false, true));
         assert!(backend_streamline_from(None, true, false, true));
+        assert!(!backend_streamline_from(Some("native"), true, false, true));
         assert!(!backend_streamline_from(None, false, false, true));
         // With Analytic Frame Warp + FG pairing enabled, Streamline stays active.
         assert!(backend_streamline_from(Some("streamline"), false, true, true));

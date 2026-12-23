@@ -281,6 +281,18 @@ pub(super) const STARTS: &[Start] = &[
         first: None,
     },
     Start {
+        key: "dark_edges",
+        store: Store::Menu,
+        values: &[("on", "menu.choice.on"), ("off", "menu.choice.off")],
+        first: Some("LARP_DARK_EDGES"),
+    },
+    Start {
+        key: "heat_haze",
+        store: Store::Menu,
+        values: &[("on", "menu.choice.on"), ("off", "menu.choice.off")],
+        first: Some("LARP_HEAT_HAZE"),
+    },
+    Start {
         key: "rt_experimental",
         store: Store::Menu,
         values: OFF_ON,

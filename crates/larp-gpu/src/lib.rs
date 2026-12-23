@@ -76,6 +76,7 @@ pub mod xess;
 pub mod xefg;
 mod mvfg;
 pub mod capture;
+pub mod color_filter;
 mod card_pool;
 pub mod console;
 pub mod copyback;

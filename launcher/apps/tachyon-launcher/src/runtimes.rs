@@ -46,7 +46,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "agility",
         title: "Direct3D 12 Agility SDK 1.620.2",
-        detail: "Среда выполнения Direct3D 12.",
+        detail: "Direct3D 12 runtime environment.",
         folder: "D3D12",
         source: Source::Archive {
             url: "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/1.620.2/microsoft.direct3d.d3d12.1.620.2.nupkg",
@@ -68,7 +68,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "sdl",
         title: "SDL3 3.4.20",
-        detail: "Окно, ввод и поддержка контроллеров.",
+        detail: "Window, input and controller support.",
         folder: "",
         source: Source::Archive {
             url: "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20-win32-x64.zip",
@@ -85,7 +85,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "dlss",
         title: "NVIDIA DLSS 310.9.16",
-        detail: "DLSS масштабирование для GeForce RTX.",
+        detail: "DLSS upscaling for GeForce RTX.",
         folder: "dlss",
         source: Source::Files {
             base: "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel",
@@ -99,7 +99,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "dlss-rr",
         title: "NVIDIA DLSS Ray Reconstruction 310.9.16",
-        detail: "Снижает шум отражений и освещения на RTX.",
+        detail: "Reduces reflection and lighting noise on RTX.",
         folder: "dlss",
         source: Source::Files {
             base: "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel",
@@ -113,7 +113,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "dlss-latewarp",
         title: "NVIDIA Reflex 2 Frame Warp 310.7",
-        detail: "Снижает задержку камеры на картах RTX.",
+        detail: "Reduces camera latency on RTX cards.",
         folder: "dlss",
         source: Source::Files {
             base: "https://github.com/skuza-oss/vodka-runtimes/releases/download/latewarp-310.7",
@@ -127,7 +127,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "dlss-nr",
         title: "DLSS 5 Neural Rendering 310.9.16 (RTX 50, NVIDIA-signed)",
-        detail: "Экспериментально · RTX 50",
+        detail: "Experimental · RTX 50",
         folder: "dlss",
         source: Source::Archive {
             url: "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip",
@@ -142,7 +142,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "dlss-nr-compat",
         title: "DLSS 5 Neural Rendering 310.9.16 (RTX 20/30/40, openNR)",
-        detail: "Экспериментально · RTX 20/30/40",
+        detail: "Experimental · RTX 20/30/40",
         folder: "dlss-nr-compat",
         source: Source::Archive {
             url: "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip",
@@ -157,7 +157,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "dlss-int8",
         title: "DLSS INT8 Accelerator 0.4.3-bugfix2",
-        detail: "Ускоряет DLSS на RTX 20 и 30 серии.",
+        detail: "Speeds up DLSS on RTX 20 and 30 series.",
         folder: "dlss-int8",
         source: Source::Archive {
             url: "https://github.com/sdli1995/dlssg_for_sm86/releases/download/0.4.3-bugfix2/dlssg-release-0.4.3-bugfix2-x64.zip",
@@ -209,7 +209,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "fsr",
         title: "AMD FidelityFX 2.4.0",
-        detail: "FSR масштабирование и 2× генерация кадров.",
+        detail: "FSR upscaling and 2× frame generation.",
         folder: "fsr",
         source: Source::Files {
             base: "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin",
@@ -235,7 +235,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "xess",
         title: "Intel XeSS 3.0.2",
-        detail: "XeSS масштабирование и генерация кадров.",
+        detail: "XeSS upscaling and frame generation.",
         folder: "xess",
         source: Source::Archive {
             url: "https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip",
@@ -262,7 +262,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "dittosr",
         title: "DittoSR 0.7.1",
-        detail: "Лёгкий темпоральный апскейлер для слабых и портативных ПК.",
+        detail: "Lightweight temporal upscaler for low-end and handheld PCs.",
         folder: "dittosr",
         source: Source::Archive {
             url: "https://github.com/Vancete/DittoSR/releases/download/v0.7.1/DittoSR.zip",
@@ -284,7 +284,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "streamline",
         title: "NVIDIA Streamline 2.14.16",
-        detail: "DLSS Frame Generation и NVIDIA Reflex.",
+        detail: "DLSS Frame Generation and NVIDIA Reflex.",
         folder: "streamline",
         source: Source::Archive {
             url: "https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip",
@@ -326,7 +326,7 @@ const PACKAGES: &[Package] = &[
     Package {
         id: "mfg",
         title: "Universal MFG-Unlocker 1.7.3",
-        detail: "Включает генерацию кадров DLSS на RTX 20, 30 и 40.",
+        detail: "Enables DLSS frame generation on RTX 20, 30 and 40.",
         folder: "mfg",
         source: Source::Archive {
             url: "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.3/MFGUnlocker-v1.7.3.zip",

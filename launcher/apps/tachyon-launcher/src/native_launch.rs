@@ -60,7 +60,7 @@ fn rollback_staged_changes(
 fn verify_staged_dir(staged_dir: &Path, cur_exe: &Path) -> anyhow::Result<()> {
     anyhow::ensure!(
         staged_dir.is_dir(),
-        "Папка обновления не найдена: {}",
+        "Update folder not found: {}",
         staged_dir.display()
     );
     let exe_name = cur_exe
@@ -69,13 +69,13 @@ fn verify_staged_dir(staged_dir: &Path, cur_exe: &Path) -> anyhow::Result<()> {
     let staged_exe = staged_dir.join(exe_name);
     let meta = fs::metadata(&staged_exe).with_context(|| {
         format!(
-            "В обновлении отсутствует исполняемый файл {}",
+            "The update is missing the executable {}",
             staged_exe.display()
         )
     })?;
     anyhow::ensure!(
         meta.is_file() && meta.len() > 0,
-        "Повреждённый исполняемый файл обновления: {}",
+        "Corrupt update executable: {}",
         staged_exe.display()
     );
     Ok(())
@@ -291,9 +291,9 @@ fn resolve_game_title(root: &Path, opts: &HashMap<String, String>) -> anyhow::Re
         .filter(|s| !s.is_empty());
     let raw = from_file
         .or(from_opts)
-        .context("Путь к игре не задан в game-dir.txt (выберите папку игры на вкладке Настройка)")?;
+        .context("The game path is not set in game-dir.txt (choose the game folder on the Setup tab)")?;
     let p = PathBuf::from(&raw);
-    anyhow::ensure!(p.exists(), "Папка или файл игры не найдены: {}", p.display());
+    anyhow::ensure!(p.exists(), "Game folder or executable not found: {}", p.display());
     if p.is_dir() {
         Ok(resolve_title_exe_in_dir(&p))
     } else {
@@ -1022,7 +1022,7 @@ pub(crate) fn spawn_game_native(
     exe: &Path,
     series_s: bool,
 ) -> anyhow::Result<(Child, PathBuf, PathBuf)> {
-    anyhow::ensure!(exe.is_file(), "Бинарник не найден: {}", exe.display());
+    anyhow::ensure!(exe.is_file(), "Binary not found: {}", exe.display());
 
     let game_map = game_settings_path.map(read_ini_map).unwrap_or_default();
     let env_overrides = read_ini_map(&root.join("env.ini"));
@@ -1079,7 +1079,7 @@ pub(crate) fn spawn_game_native(
         cmd.creation_flags(0x0800_0000);
     }
 
-    let child = cmd.spawn().with_context(|| format!("Не удалось запустить {}", exe.display()))?;
+    let child = cmd.spawn().with_context(|| format!("Failed to launch {}", exe.display()))?;
     Ok((child, log_path, err_path))
 }
 

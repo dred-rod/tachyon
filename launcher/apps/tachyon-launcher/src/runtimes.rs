@@ -567,7 +567,7 @@ fn download_bytes(url: &str, label: &str, on_progress: &mut dyn FnMut(u64, u64, 
                 std::thread::sleep(Duration::from_secs(1));
                 continue;
             }
-            Err(e) => return Err(anyhow::Error::new(e)).with_context(|| format!("Ошибка загрузки {url}")),
+            Err(e) => return Err(anyhow::Error::new(e)).with_context(|| format!("Failed to download {url}")),
         };
         if buf.is_empty() {
             total = resp
@@ -602,7 +602,7 @@ fn download_bytes(url: &str, label: &str, on_progress: &mut dyn FnMut(u64, u64, 
                     failed = true;
                     break;
                 }
-                Err(e) => return Err(e).with_context(|| format!("Обрыв загрузки {url}")),
+                Err(e) => return Err(e).with_context(|| format!("Download interrupted {url}")),
             }
         }
         if !failed && (total == 0 || buf.len() as u64 >= total) {
@@ -611,14 +611,14 @@ fn download_bytes(url: &str, label: &str, on_progress: &mut dyn FnMut(u64, u64, 
         }
         std::thread::sleep(Duration::from_secs(1));
     }
-    anyhow::bail!("Не удалось завершить загрузку {url}");
+    anyhow::bail!("Could not complete download {url}");
 }
 
 fn write_member(dest_dir: &Path, member: &Member, data: &[u8]) -> Result<()> {
     let got = sha256_hex(data);
     ensure!(
         got.eq_ignore_ascii_case(member.sha256),
-        "SHA-256 не совпадает для {}: получено {}, ожидалось {}",
+        "SHA-256 mismatch for {}: got {}, expected {}",
         member.name,
         got,
         member.sha256
@@ -635,37 +635,37 @@ pub fn install_one(root: &Path, id: &str, mut on_progress: impl FnMut(&str, u64,
     let pkg = PACKAGES
         .iter()
         .find(|p| p.id == id)
-        .with_context(|| format!("Неизвестный компонент: {id}"))?;
+        .with_context(|| format!("Unknown component: {id}"))?;
     let dest = package_dir(root, pkg);
     fs::create_dir_all(&dest)?;
-    on_progress(pkg.id, 0, 0, &format!("Подключение: {}...", pkg.title));
+    on_progress(pkg.id, 0, 0, &format!("Connecting: {}...", pkg.title));
 
     match pkg.source {
         Source::Files { base } => {
             for m in pkg.members {
                 let url = format!("{base}/{}", m.name);
-                let label = format!("Скачивание {} ({})", pkg.title, m.name);
+                let label = format!("Downloading {} ({})", pkg.title, m.name);
                 let data = download_bytes(&url, &label, &mut |d, t, l| on_progress(pkg.id, d, t, l))?;
                 write_member(&dest, m, &data)?;
             }
         }
         Source::Archive { url, pin } => {
-            let label = format!("Скачивание {}", pkg.title);
+            let label = format!("Downloading {}", pkg.title);
             let data = download_bytes(url, &label, &mut |d, t, l| on_progress(pkg.id, d, t, l))?;
             if let Some(expected) = pin {
                 let got = sha256_hex(&data);
                 ensure!(
                     got.eq_ignore_ascii_case(expected),
-                    "SHA-256 архива не совпадает для {}",
+                    "Archive SHA-256 mismatch for {}",
                     pkg.title
                 );
             }
-            on_progress(pkg.id, 1, 1, &format!("Распаковка {}...", pkg.title));
+            on_progress(pkg.id, 1, 1, &format!("Extracting {}...", pkg.title));
             let mut archive = ZipArchive::new(Cursor::new(data))?;
             for m in pkg.members {
                 let mut entry = archive
                     .by_name(m.in_archive)
-                    .with_context(|| format!("В архиве нет файла {}", m.in_archive))?;
+                    .with_context(|| format!("The archive does not contain file {}", m.in_archive))?;
                 let mut buf = Vec::with_capacity(entry.size() as usize);
                 entry.read_to_end(&mut buf)?;
                 write_member(&dest, m, &buf)?;

@@ -1257,7 +1257,7 @@ fn read_log_tail(root: &Path) -> String {
         text.push_str(&stderr);
     }
     if text.is_empty() {
-        return "Лог logs\\play.log пока пуст или не создан.".to_string();
+        return "The logs\\play.log file is empty or has not been created yet.".to_string();
     }
     let lines: Vec<&str> = text.lines().collect();
     let start = lines.len().saturating_sub(300);
@@ -1285,7 +1285,7 @@ fn live_log_tail_includes_stderr_and_merges_without_duplicates() {
 
 fn read_env_preview(root: &Path) -> String {
     let env_path = root.join("env.ini");
-    fs::read_to_string(env_path).unwrap_or_else(|_| "; env.ini не найден".to_string())
+    fs::read_to_string(env_path).unwrap_or_else(|_| "; env.ini not found".to_string())
 }
 
 #[cfg(windows)]
@@ -2953,7 +2953,7 @@ fn main() -> anyhow::Result<()> {
                     let proxy_pick = proxy_ipc.clone();
                     thread::spawn(move || {
                         if let Some(folder) = rfd::FileDialog::new()
-                            .set_title("Выберите папку с игрой (game_scarlett_master.exe)")
+                            .set_title("Choose the game folder (game_scarlett_master.exe)")
                             .pick_folder()
                         {
                             let _ = fs::write(
@@ -2976,17 +2976,17 @@ fn main() -> anyhow::Result<()> {
                     thread::spawn(move || {
                         let picked = match kind.as_str() {
                             "larp" => rfd::FileDialog::new()
-                                .set_title("Выберите ядро Tachyon (tachyon.exe)")
+                                .set_title("Choose the Tachyon core (tachyon.exe)")
                                 .add_filter("Executable", &["exe"])
                                 .pick_file(),
                             "data" => rfd::FileDialog::new()
-                                .set_title("Выберите папку сохранений и данных")
+                                .set_title("Choose the saves and data folder")
                                 .pick_folder(),
                             "cache" => rfd::FileDialog::new()
-                                .set_title("Выберите папку кэша шейдеров")
+                                .set_title("Choose the shader cache folder")
                                 .pick_folder(),
                             "bindings" => rfd::FileDialog::new()
-                                .set_title("Выберите файл bindings.ini")
+                                .set_title("Choose the bindings.ini file")
                                 .add_filter("INI", &["ini"])
                                 .pick_file(),
                             _ => None,
@@ -3187,7 +3187,7 @@ fn main() -> anyhow::Result<()> {
                     let proxy_imp = proxy_ipc.clone();
                     thread::spawn(move || {
                         if let Some(folder) = rfd::FileDialog::new()
-                            .set_title("Выберите папку с сохранениями (data)")
+                            .set_title("Choose the saves folder (data)")
                             .pick_folder()
                         {
                             let opts = read_options(&root_imp.join("launcher.ini"));
@@ -3234,7 +3234,7 @@ fn main() -> anyhow::Result<()> {
                     let proxy_mod = proxy_ipc.clone();
                     thread::spawn(move || {
                         if let Some(files) = rfd::FileDialog::new()
-                            .set_title("Выберите файл мода")
+                            .set_title("Choose the mod file")
                             .pick_files()
                         {
                             let mods_dir = root_mod.join("mods");
@@ -3291,7 +3291,7 @@ fn main() -> anyhow::Result<()> {
                         let proxy_em = proxy_ipc.clone();
                         thread::spawn(move || {
                             if let Some(folder) = rfd::FileDialog::new()
-                                .set_title("Выберите дополнительную папку модов")
+                                .set_title("Choose an additional mods folder")
                                 .pick_folder()
                             {
                                 let val = folder.display().to_string();
@@ -3403,7 +3403,7 @@ fn main() -> anyhow::Result<()> {
                     let cache_dir = resolve_cache_dir(&root_ipc, &read_options(&root_ipc.join("launcher.ini")));
                     let _ = fs::remove_dir_all(cache_dir.join("shaders"));
                     let _ = fs::remove_dir_all(cache_dir.join("dxcache"));
-                    send_js(&proxy_ipc, "window.__onLaunchState('idle', 'Кэш шейдеров очищен')".to_string());
+                    send_js(&proxy_ipc, "window.__onLaunchState('idle', 'Shader cache cleared')".to_string());
                 }
                 IpcCmd::CheckUpdates => {
                     spawn_update_check(&root_ipc, &proxy_ipc);
@@ -3445,7 +3445,7 @@ fn main() -> anyhow::Result<()> {
 
                     send_js(
                         &proxy_sh,
-                        "window.__onLaunchState('running', 'Подготовка шейдеров...')".to_string(),
+                        "window.__onLaunchState('running', 'Preparing shaders...')".to_string(),
                     );
 
                     thread::spawn(move || {
@@ -3456,13 +3456,13 @@ fn main() -> anyhow::Result<()> {
                         let cache_dir = resolve_cache_dir(&root_sh, &opts);
                         let (game_dir, game_ok) = read_game_dir(&root_sh);
                         let ok = if !game_ok || game_dir.is_empty() {
-                            if let Ok(js) = serde_json::to_string("Сначала укажите папку с игрой") {
+                            if let Ok(js) = serde_json::to_string("Select the game folder first") {
                                 send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
                             }
                             false
                         } else {
                             let _ = fs::create_dir_all(&cache_dir);
-                            send_js(&proxy_sh, "window.__onLaunchState('running', 'Трансляция шейдеров...')".to_string());
+                            send_js(&proxy_sh, "window.__onLaunchState('running', 'Translating shaders...')".to_string());
                             let mut cmd = Command::new(&larp_exe);
                             cmd.current_dir(&root_sh)
                                 .arg("translate")
@@ -3494,7 +3494,7 @@ fn main() -> anyhow::Result<()> {
                                         if let Ok(Some(st)) = child.try_wait() {
                                             if !st.success() {
                                                 if stop_sh.load(std::sync::atomic::Ordering::SeqCst) {
-                                                    send_js(&proxy_sh, "window.__onLaunchState('idle', 'Остановлено')".to_string());
+                                                    send_js(&proxy_sh, "window.__onLaunchState('idle', 'Stopped')".to_string());
                                                     break false;
                                                 }
                                                 let mut err_buf = String::new();
@@ -3508,7 +3508,7 @@ fn main() -> anyhow::Result<()> {
                                                     .map(|l| l.trim().to_string());
                                                 let msg = err_tail.unwrap_or_else(|| {
                                                     let code = st.code().map(|c| c.to_string()).unwrap_or_else(|| "?".into());
-                                                    format!("Translate завершился с кодом {code}")
+                                                    format!("Translate exited with code {code}")
                                                 });
                                                 if let Ok(js) = serde_json::to_string(&msg) {
                                                     send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
@@ -3523,7 +3523,7 @@ fn main() -> anyhow::Result<()> {
                                     res_tr
                                 }
                                 Err(e) => {
-                                    if let Ok(js) = serde_json::to_string(&format!("Ошибка translate: {e}")) {
+                                    if let Ok(js) = serde_json::to_string(&format!("Translate failed: {e}")) {
                                         send_js(&proxy_sh, format!("window.__onLaunchState('error', {js})"));
                                     }
                                     false
@@ -3540,7 +3540,7 @@ fn main() -> anyhow::Result<()> {
                             if minimize_on_play {
                                 let _ = proxy_sh.send_event(UserEvent::Minimize);
                             }
-                            send_js(&proxy_sh, "window.__onLaunchState('running', 'Запуск игры...')".to_string());
+                            send_js(&proxy_sh, "window.__onLaunchState('running', 'Starting game...')".to_string());
                             let data_dir_sh = resolve_data_dir(&root_sh, &opts_sh);
                             let pdir_sh_dir = find_profile_dir(&data_dir_sh);
                             let pre_settings_sh = pdir_sh_dir
@@ -3580,7 +3580,7 @@ fn main() -> anyhow::Result<()> {
                                     }
                                 }
                                 Err(e) => {
-                                    if let Ok(js_msg) = serde_json::to_string(&format!("Ошибка запуска: {e}")) {
+                                    if let Ok(js_msg) = serde_json::to_string(&format!("Launch failed: {e}")) {
                                         send_js(&proxy_sh, format!("window.__onLaunchState('error', {js_msg})"));
                                     }
                                 }
@@ -3592,7 +3592,7 @@ fn main() -> anyhow::Result<()> {
                             let (sf, sb) = dir_stats(&cache_dir.join("shaders"));
                             let smb = sb as f64 / (1024.0 * 1024.0);
                             send_js(&proxy_sh, format!("window.__onShadersDone({{\"shader_files\":{sf},\"shader_mb\":{smb:.2}}})"));
-                            send_js(&proxy_sh, "window.__onLaunchState('idle', 'Шейдеры готовы')".to_string());
+                            send_js(&proxy_sh, "window.__onLaunchState('idle', 'Shaders ready')".to_string());
                         }
                     });
                 }
@@ -3615,7 +3615,7 @@ fn main() -> anyhow::Result<()> {
                             .status();
                     }
                     *pid_ipc.lock().unwrap() = None;
-                    send_js(&proxy_ipc, "window.__onLaunchState('idle', 'Остановлено')".to_string());
+                    send_js(&proxy_ipc, "window.__onLaunchState('idle', 'Stopped')".to_string());
                 }
                 IpcCmd::Play { profile } => {
                     let mut guard = launching_ipc.lock().unwrap();
@@ -3634,7 +3634,7 @@ fn main() -> anyhow::Result<()> {
                         .is_some_and(|v| v == "on");
                     send_js(
                         &proxy_play,
-                        "window.__onLaunchState('checking', 'Проверка файлов и шейдеров...')".to_string(),
+                        "window.__onLaunchState('checking', 'Checking files and shaders...')".to_string(),
                     );
 
                     thread::spawn(move || {
@@ -3667,7 +3667,7 @@ fn main() -> anyhow::Result<()> {
                         ) {
                             Ok((mut child, log_p, err_p)) => {
                                 *pid_play.lock().unwrap() = Some(child.id());
-                                send_js(&proxy_play, "window.__onLaunchState('running', 'Игра запущена')".to_string());
+                                send_js(&proxy_play, "window.__onLaunchState('running', 'Game launched')".to_string());
                                 wait_for_game(&mut child, &root_play, &proxy_play);
                                 if let Ok(err_txt) = fs::read_to_string(&err_p)
                                     && !err_txt.is_empty()
@@ -3680,7 +3680,7 @@ fn main() -> anyhow::Result<()> {
                                 let _ = fs::remove_file(&err_p);
                             }
                             Err(e) => {
-                                if let Ok(js_msg) = serde_json::to_string(&format!("Ошибка запуска: {e}")) {
+                                if let Ok(js_msg) = serde_json::to_string(&format!("Launch failed: {e}")) {
                                     send_js(&proxy_play, format!("window.__onLaunchState('error', {js_msg})"));
                                 }
                             }

@@ -1,0 +1,25 @@
+{
+  "protocol": "ABBA",
+  "min_pairs": 3,
+  "budgets": {
+    "max_ms_regression_pct": 2.0,
+    "max_p99_regression_pct": 3.0
+  },
+  "hardware_matrix": [
+    { "gpu": "NVIDIA Ada/Blackwell", "ram_gb": [16, 32, 64] },
+    { "gpu": "AMD RDNA 2/3/4", "ram_gb": [16, 32, 64] }
+  ],
+  "scenes": [
+    { "id": "city_day", "fg": "off", "cache": "warm", "metrics": ["real_fps", "p95", "p99", "p99_9", "low_1pct", "cpu_ms", "gpu_ms", "vram_mb", "ram_mb"] },
+    { "id": "rain_night_rt_on", "fg": "off", "cache": "warm", "metrics": ["real_fps", "p95", "p99", "p99_9", "low_1pct", "cpu_ms", "gpu_ms", "vram_mb", "ram_mb"] },
+    { "id": "world_entry_cold", "fg": "off", "cache": "cold", "metrics": ["pso_count", "pso_compile_ms", "hitches_50ms", "hitches_100ms"] },
+    { "id": "city_day_fg", "fg": "2x/3x/4x", "cache": "warm", "metrics": ["presented_fps", "fg_spin_us", "p99"] }
+  ],
+  "next_cpu_tail_experiments": [
+    "LARP_DESC_WAIT_ON_ADDR=0 vs 1",
+    "sendprep admission wait without holding global submitted lock",
+    "non-lasting PSO wait budget",
+    "LARP_FG_SPIN_US=0 vs 500 vs 750 at 2x/3x/4x FG",
+    "LARP_PRESENT_QUEUE=off vs auto on 8 GiB GPU"
+  ]
+}

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows-checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check main workspace
+        run: cargo check --workspace
+
+      - name: Test larp-gpu (shader_cache, perf_flags, sendprep, etc.)
+        run: "cargo test -p larp-gpu --lib -- --test-threads=1"
+
+      - name: Test larp-shader translator passes
+        run: "cargo test -p larp-shader --lib -- emit::bitcode:: emit::shader:: --test-threads=4"
+
+      - name: Test launcher workspace (LaunchPlan & transactional update)
+        run: cargo test --manifest-path launcher/Cargo.toml -p tachyon-launcher
+
+      - name: Check launcher JS syntax
+        run: node -c launcher/apps/tachyon-launcher/src/app.js
+
+      - name: Test frame-report & ABBA comparator
+        run: python -m unittest discover -s tools/frame-report
